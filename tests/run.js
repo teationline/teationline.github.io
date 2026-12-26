@@ -510,11 +510,31 @@ test('Dava dilekçesi, çoklu davalı, notlar ve 38 sütun aktarımı', () => {
   const html = UI.renderTable([norm], '2026-06-15');
   assert.ok(html.includes('Dava dilekçesi'));
   assert.ok(html.includes('Notlar'));
+  assert.ok(html.includes('Not ekle'));
   assert.ok(html.includes('data-act="open-notes"'));
   assert.ok(html.includes('notes-count'));
+  assert.ok(html.includes('notes-preview'));
+  assert.ok(html.includes('>İlk not</button>'));
   assert.ok(html.includes('Davalı İki'));
   assert.ok(html.includes('10.06.2026'));
   assert.ok(html.includes('24.06.2026'));
+
+  const notesHtml = UI.notesCellHtml({
+    id: 'dava1',
+    notlar: [
+      { id: 'n1', text: 'Eski not', createdAt: '2026-06-01T10:00:00.000Z' },
+      { id: 'n2', text: 'Uzun yeni not <b>özel</b>', createdAt: '2026-06-02T10:00:00.000Z' }
+    ]
+  }, 2);
+  assert.ok(notesHtml.includes('Not ekle'));
+  assert.ok(notesHtml.includes('notes-count">2<'));
+  assert.ok(notesHtml.includes('notes-preview'));
+  assert.ok(notesHtml.includes('title="Notun tamamını okumak için tıklayın"'));
+  assert.ok(notesHtml.includes('>Uzun yeni not &lt;b&gt;özel&lt;/b&gt;</button>'));
+  assert.ok(!notesHtml.includes('Eski not'));
+  assert.ok(notesHtml.includes('rowspan="2"'));
+  assert.ok(UI.notesCellHtml({ id: 'bos', notlar: [] }, 1).includes('Not ekle'));
+  assert.ok(!UI.notesCellHtml({ id: 'bos', notlar: [] }, 1).includes('notes-preview'));
   assert.strictEqual(Core.filterCases([norm], 'all', 'İlk not', '2026-06-15').length, 1);
   assert.strictEqual(Core.filterCases([norm], 'all', 'Davalı İki', '2026-06-15').length, 1);
 
@@ -599,6 +619,77 @@ test('Dava dilekçesi, çoklu davalı, notlar ve 38 sütun aktarımı', () => {
   put(stopped, 'Cevap Durumu', 'bekliyor');
   const stoppedParsed = Import.parseTable([Import.EXPORT_HEADERS.slice(), stopped]);
   assert.ok(stoppedParsed.entries[0].errors.some((m) => m.includes('Cevap dilekçesi adımı “Yok” olamaz')));
+});
+
+test('Dava davalı adları: ad-only kayıt ve asıl/karşı/birleşen senkronizasyonu', () => {
+  const adSteps = Core.blankSteps();
+  adSteps[0] = { d: 'tamam', davaci: '', davalilar: [{ ad: 'Ali Veli', t: '' }, { ad: 'Ayşe Kaya', t: '' }] };
+  adSteps[2] = { t: '', d: 'yok' };
+  adSteps[3] = { t: '', d: 'yok' };
+  const adCase = makeCase('adonly', 604, { steps: adSteps, adliTatil: false });
+  assert.strictEqual(adCase.rows[0].adimlar[0].t, '');
+  assert.strictEqual(adCase.rows[0].adimlar[0].davalilar.length, 2);
+  assert.deepStrictEqual(Core.validateCase(adCase), []);
+  const adRows = Import.casesToRows([adCase]);
+  assert.strictEqual(adRows[1][7], 'Ali Veli');
+  assert.strictEqual(adRows[1][8], '');
+  assert.strictEqual(adRows[1][9], 'Ayşe Kaya');
+  const adParsed = Import.parseTable(adRows);
+  assert.strictEqual(adParsed.entries[0].valid, true);
+  assert.deepStrictEqual(adParsed.entries[0].steps[0].davalilar, [{ ad: 'Ali Veli', t: '' }, { ad: 'Ayşe Kaya', t: '' }]);
+
+  const davaSteps = (d, davaci, davalilar) => {
+    const s = Core.blankSteps();
+    s[0] = { t: Core.latestDavaTeblig({ davalilar }), d, davaci, davalilar };
+    s[2] = { t: '', d: 'yok' };
+    s[3] = { t: '', d: 'yok' };
+    return s;
+  };
+  const rows = [
+    { tur: 'Asıl dava', ad: '', davaci: '', davali: '', adimlar: davaSteps('tamam', '2026-06-01', [{ ad: 'Ali Veli', t: '2026-06-05' }, { ad: 'Ayşe Kaya', t: '2026-06-10' }]) },
+    { tur: 'Karşı dava', ad: '', davaci: '', davali: '', adimlar: davaSteps('bekliyor', '', [{ ad: 'Ali Veli', t: '2026-07-01' }, { ad: 'Ayşe Kaya', t: '2026-07-03' }]) },
+    { tur: 'Birleşen dava', ad: '', davaci: '', davali: '', adimlar: Core.blankSteps() },
+    { tur: 'Birleşen dava', ad: '', davaci: '', davali: '', adimlar: davaSteps('yok', '', []) }
+  ];
+  rows[0].adimlar[0].davalilar[0].ad = 'Veli Can';
+  rows[0].adimlar[0].davalilar.push({ ad: 'Can Demir', t: '' });
+  Core.syncDavaDavalilar(rows, 0);
+  assert.deepStrictEqual(rows[1].adimlar[0].davalilar, [
+    { ad: 'Veli Can', t: '2026-07-01' },
+    { ad: 'Ayşe Kaya', t: '2026-07-03' },
+    { ad: 'Can Demir', t: '' }
+  ]);
+  assert.strictEqual(rows[1].adimlar[0].t, '2026-07-03');
+  assert.deepStrictEqual(rows[2].adimlar[0].davalilar, [
+    { ad: 'Veli Can', t: '' },
+    { ad: 'Ayşe Kaya', t: '' },
+    { ad: 'Can Demir', t: '' }
+  ]);
+  assert.strictEqual(rows[2].adimlar[0].t, '');
+  assert.deepStrictEqual(rows[3].adimlar[0], { t: '', d: 'yok', davaci: '', davalilar: [] });
+  assert.deepStrictEqual(rows[0].adimlar[0].davalilar, [
+    { ad: 'Veli Can', t: '2026-06-05' },
+    { ad: 'Ayşe Kaya', t: '2026-06-10' },
+    { ad: 'Can Demir', t: '' }
+  ]);
+  assert.strictEqual(rows[0].adimlar[0].t, '2026-06-10');
+
+  rows[1].adimlar[0].davalilar = [{ ad: 'Tek Davalı', t: '2026-07-01' }];
+  Core.syncDavaDavalilar(rows, 1);
+  assert.deepStrictEqual(rows[0].adimlar[0].davalilar, [{ ad: 'Tek Davalı', t: '2026-06-05' }]);
+  assert.strictEqual(rows[2].adimlar[0].davalilar.length, 1);
+  assert.strictEqual(rows[0].adimlar[0].davalilar[0].ad, 'Tek Davalı');
+
+  const six = [1, 2, 3, 4, 5, 6].map((n) => ({ ad: 'D' + n, t: '' }));
+  rows[0].adimlar[0].davalilar = six.slice();
+  Core.syncDavaDavalilar(rows, 0);
+  assert.strictEqual(rows[1].adimlar[0].davalilar.length, 5);
+  assert.strictEqual(rows[1].adimlar[0].davalilar[4].ad, 'D5');
+
+  const yokSource = rows[3];
+  Core.syncDavaDavalilar(rows, 3);
+  assert.strictEqual(yokSource.adimlar[0].d, 'yok');
+  assert.strictEqual(rows[0].adimlar[0].davalilar.length, 6);
 });
 
 test('UYAP: çoklu davalı tebliğleri ve kısmi tebliğ durumu', () => {

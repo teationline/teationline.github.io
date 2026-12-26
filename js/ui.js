@@ -113,12 +113,18 @@
   }
 
   function notesCellHtml(c, rowCount) {
-    var count = c && Array.isArray(c.notlar) ? c.notlar.length : 0;
-    return '<td rowspan="' + rowCount + '" class="notes-cell">' +
-      '<button type="button" class="btn ghost sm notes-btn" data-act="open-notes" data-id="' + esc(c.id) + '" title="Dosya notları">' +
-      'Notlar' + (count ? ' <span class="notes-count">' + count + '</span>' : '') +
-      '</button>' +
-      '</td>';
+    var notes = c && Array.isArray(c.notlar) ? c.notlar : [];
+    var count = notes.length;
+    var latest = count ? notes[count - 1] : null;
+    var html = '<button type="button" class="btn ghost sm notes-btn" data-act="open-notes" data-id="' + esc(c.id) + '" title="' + esc(count ? count + ' not' : 'Dosya notları') + '">' +
+      'Not ekle' + (count ? ' <span class="notes-count">' + count + '</span>' : '') +
+      '</button>';
+    if (latest) {
+      html += '<button type="button" class="notes-preview" data-act="open-notes" data-id="' + esc(c.id) + '" title="Notun tamamını okumak için tıklayın">' +
+        esc(latest.text) +
+        '</button>';
+    }
+    return '<td rowspan="' + rowCount + '" class="notes-cell">' + html + '</td>';
   }
 
   function oiCellHtml(c, info, rowCount) {

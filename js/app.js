@@ -699,19 +699,20 @@
     var st = (row.adimlar && row.adimlar[0]) || Core.blankSteps()[0];
     var isYok = st.d === 'yok';
     var hint = stepHint(row, 0, today, Core.legalOptions(state.edit));
-    var davalilar = Array.isArray(st.davalilar) ? st.davalilar : [];
+    var davalilar = (Array.isArray(st.davalilar) ? st.davalilar : []).slice(0, Core.LIMITS.MAX_DAVALILAR);
     if (!davalilar.length && Core.isValidISO(st.t)) davalilar = [{ ad: '', t: st.t }];
+    if (!davalilar.length) davalilar = [{ ad: '', t: '' }];
     var dis = isYok ? ' disabled' : '';
+    var canRemove = !isYok && davalilar.length > 1;
     var rowsHtml = davalilar.map(function (entry, k) {
-      return '<div class="dava-davali-row" data-dava-row data-row="' + i + '" data-idx="' + k + '">' +
+      return '<div class="dava-davali-row' + (canRemove ? '' : ' single') + '" data-dava-row data-row="' + i + '" data-idx="' + k + '">' +
         '<div class="field"><label for="dava-ad-' + i + '-' + k + '">Davalı ' + (k + 1) + ' adı</label>' +
           '<input type="text" id="dava-ad-' + i + '-' + k + '" data-dava-ad data-row="' + i + '" data-idx="' + k + '" maxlength="' + Core.LIMITS.MAX_TEXT + '" value="' + esc(entry.ad || '') + '" placeholder="Ad Soyad / unvan" autocomplete="off"' + dis + '></div>' +
         '<div class="field"><label for="dava-date-' + i + '-' + k + '">Tebliğ tarihi</label>' +
           '<input type="date" id="dava-date-' + i + '-' + k + '" data-dava-date data-row="' + i + '" data-idx="' + k + '" value="' + esc(entry.t || '') + '"' + dis + '></div>' +
-        '<button type="button" class="btn-link danger" data-act="remove-davali" data-row="' + i + '" data-idx="' + k + '"' + dis + '>Kaldır</button>' +
+        (canRemove ? '<button type="button" class="btn-link danger" data-act="remove-davali" data-row="' + i + '" data-idx="' + k + '">Kaldır</button>' : '') +
       '</div>';
     }).join('');
-    if (!davalilar.length) rowsHtml = '<div class="dava-davali-empty">Henüz davalı tebliğ tarihi eklenmedi.</div>';
     var addDisabled = isYok || davalilar.length >= Core.LIMITS.MAX_DAVALILAR;
     return '<div class="step-editor step-editor-dava">' +
       '<div class="step-top"><span class="step-num">1</span><span class="step-name">' + esc(Core.STEPS[0]) + '</span></div>' +
@@ -1394,9 +1395,10 @@
       inp.disabled = davaYok;
     }
     var addBtn = form.querySelector('[data-act="add-davali"][data-row="' + rowIdx + '"]');
-    if (addBtn) addBtn.disabled = davaYok || (row.adimlar[0].davalilar || []).length >= Core.LIMITS.MAX_DAVALILAR;
+    var addBtnCount = Math.max(1, (row.adimlar[0].davalilar || []).length);
+    if (addBtn) addBtn.disabled = davaYok || addBtnCount >= Core.LIMITS.MAX_DAVALILAR;
     var removeBtns = form.querySelectorAll('[data-act="remove-davali"][data-row="' + rowIdx + '"]');
-    for (var r = 0; r < removeBtns.length; r += 1) removeBtns[r].disabled = davaYok;
+    for (var r = 0; r < removeBtns.length; r += 1) removeBtns[r].disabled = davaYok || removeBtns.length <= 1;
     var davaHint = form.querySelector('[data-due="' + rowIdx + '-0"]');
     if (davaHint) {
       var h0 = stepHint(row, 0, today, legal);
@@ -1441,6 +1443,56 @@
     for (var j = 0; j < Core.STEPS.length; j += 1) refreshRowHint(rowIdx, j);
   }
 
+  function davaHasNames(step) {
+    if (!step || !Array.isArray(step.davalilar)) return false;
+    return step.davalilar.some(function (entry) {
+      return entry && entry.ad && String(entry.ad).trim();
+    });
+  }
+
+  function davaHasInfo(step) {
+    if (!step || !Array.isArray(step.davalilar)) return false;
+    return step.davalilar.some(function (entry) {
+      return entry && ((entry.ad && String(entry.ad).trim()) || Core.isValidISO(entry.t));
+    });
+  }
+
+  function findDavaNameSource(rows, excludeIdx) {
+    var fallback = -1;
+    for (var i = 0; i < rows.length; i += 1) {
+      if (i === excludeIdx) continue;
+      var step = rows[i] && rows[i].adimlar && rows[i].adimlar[0];
+      if (!step || step.d === 'yok') continue;
+      if (davaHasNames(step)) return i;
+      if (fallback < 0 && davaHasInfo(step)) fallback = i;
+    }
+    return fallback;
+  }
+
+  function syncDavaNamesFromRow(rowIdx) {
+    var e = state.edit;
+    if (!e || !e.rows[rowIdx]) return;
+    var step = e.rows[rowIdx].adimlar && e.rows[rowIdx].adimlar[0];
+    if (!step || step.d === 'yok') return;
+    Core.syncDavaDavalilar(e.rows, rowIdx);
+    for (var i = 0; i < e.rows.length; i += 1) {
+      if (i === rowIdx) continue;
+      var other = e.rows[i] && e.rows[i].adimlar && e.rows[i].adimlar[0];
+      if (!other || other.d === 'yok') continue;
+      applyStepsToRowDom(i);
+    }
+  }
+
+  function ensureDavaNamesOnRow(rowIdx) {
+    var e = state.edit;
+    if (!e || !e.rows[rowIdx]) return;
+    var step = e.rows[rowIdx].adimlar && e.rows[rowIdx].adimlar[0];
+    if (!step || step.d === 'yok' || davaHasNames(step)) return;
+    var srcIdx = findDavaNameSource(e.rows, rowIdx);
+    if (srcIdx < 0) return;
+    Core.syncDavaDavalilar(e.rows, srcIdx);
+  }
+
   function addDavaRow(rowIdx) {
     pullEditForm();
     var e = state.edit;
@@ -1448,11 +1500,13 @@
     var st = e.rows[rowIdx].adimlar[0];
     if (!st || st.d === 'yok') return;
     if (!Array.isArray(st.davalilar)) st.davalilar = [];
+    if (!st.davalilar.length) st.davalilar.push({ ad: '', t: '' });
     if (st.davalilar.length >= Core.LIMITS.MAX_DAVALILAR) {
       toast('En fazla ' + Core.LIMITS.MAX_DAVALILAR + ' davalı eklenebilir.', 'warn');
       return;
     }
     st.davalilar.push({ ad: '', t: '' });
+    Core.syncDavaDavalilar(e.rows, rowIdx);
     state.editErrors = [];
     var newIdx = st.davalilar.length - 1;
     rerenderEditKeepScroll('[data-dava-ad][data-row="' + rowIdx + '"][data-idx="' + newIdx + '"]');
@@ -1464,9 +1518,15 @@
     if (!e || !e.rows[rowIdx]) return;
     var st = e.rows[rowIdx].adimlar[0];
     if (!st || st.d === 'yok' || !Array.isArray(st.davalilar)) return;
+    if (st.davalilar.length <= 1) return;
     if (!(idx >= 0) || idx >= st.davalilar.length) return;
-    st.davalilar.splice(idx, 1);
-    st.t = Core.latestDavaTeblig({ davalilar: st.davalilar });
+    e.rows.forEach(function (row) {
+      var step = row && row.adimlar && row.adimlar[0];
+      if (!step || step.d === 'yok' || !Array.isArray(step.davalilar)) return;
+      if (idx < step.davalilar.length) step.davalilar.splice(idx, 1);
+      step.t = Core.latestDavaTeblig({ davalilar: step.davalilar });
+    });
+    Core.syncDavaDavalilar(e.rows, rowIdx);
     state.editErrors = [];
     rerenderEditKeepScroll('[data-act="add-davali"][data-row="' + rowIdx + '"]');
   }
@@ -1493,17 +1553,21 @@
         return;
       }
       e.rows.push({ tur: 'Karşı dava', ad: '', davaci: '', davali: '', adimlar: Core.blankSteps() });
+      var idx = e.rows.length - 1;
+      var srcIdx = findDavaNameSource(e.rows, idx);
+      if (srcIdx >= 0) Core.syncDavaDavalilar(e.rows, srcIdx);
       Core.applyUsulRules(e);
       state.editErrors = [];
       rerenderEditKeepScroll();
-      var idx = e.rows.length - 1;
       focusEl('[data-step-status="0"][data-row="' + idx + '"]');
     } else if (kind === 'birlesen') {
       e.rows.push({ tur: 'Birleşen dava', ad: '', davaci: '', davali: '', adimlar: Core.blankSteps() });
+      var idx2 = e.rows.length - 1;
+      var srcIdx2 = findDavaNameSource(e.rows, idx2);
+      if (srcIdx2 >= 0) Core.syncDavaDavalilar(e.rows, srcIdx2);
       Core.applyUsulRules(e);
       state.editErrors = [];
       rerenderEditKeepScroll();
-      var idx2 = e.rows.length - 1;
       focusEl('[data-row-field="ad"][data-row="' + idx2 + '"]');
     }
   }
@@ -2693,6 +2757,11 @@
     }
     if (t.hasAttribute && t.hasAttribute('data-setting') && state.settingsDraft) {
       state.settingsDraft[t.getAttribute('data-setting')] = t.value;
+      return;
+    }
+    if (state.modal === 'edit' && state.edit && t.hasAttribute && t.hasAttribute('data-dava-ad')) {
+      pullEditForm();
+      syncDavaNamesFromRow(Number(t.getAttribute('data-row')));
     }
   }
 
@@ -2762,19 +2831,25 @@
       pullEditForm();
       return;
     }
+    var rowIdx = Number(t.getAttribute('data-row'));
     if (t.hasAttribute('data-dava-davaci') || t.hasAttribute('data-dava-ad') || t.hasAttribute('data-dava-date')) {
       pullEditForm();
-      refreshRowHints(Number(t.getAttribute('data-row')));
+      if (t.hasAttribute('data-dava-ad')) syncDavaNamesFromRow(rowIdx);
+      refreshRowHints(rowIdx);
       return;
     }
     if (t.hasAttribute('data-step-status')) {
       pullEditForm();
-      applyStepsToRowDom(Number(t.getAttribute('data-row')));
+      applyStepsToRowDom(rowIdx);
+      if (t.getAttribute('data-step-status') === '0') {
+        ensureDavaNamesOnRow(rowIdx);
+        rerenderEditKeepScroll('[data-step-status="0"][data-row="' + rowIdx + '"]');
+      }
       return;
     }
     if (t.hasAttribute('data-step-date')) {
       pullEditForm();
-      refreshRowHints(Number(t.getAttribute('data-row')));
+      refreshRowHints(rowIdx);
       return;
     }
   }

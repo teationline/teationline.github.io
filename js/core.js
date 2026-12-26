@@ -372,6 +372,32 @@
     return { t: t, d: d, davaci: davaci, davalilar: davalilar };
   }
 
+  function syncDavaDavalilar(rows, sourceIndex) {
+    var list = Array.isArray(rows) ? rows : [];
+    var sourceRow = list[sourceIndex];
+    var source = sourceRow && sourceRow.adimlar && sourceRow.adimlar[0];
+    if (!source || source.d === 'yok' || !Array.isArray(source.davalilar)) return list;
+    var names = [];
+    for (var n = 0; n < source.davalilar.length && names.length < LIMITS.MAX_DAVALILAR; n += 1) {
+      var src = source.davalilar[n];
+      names.push(src && typeof src === 'object' ? clipText(src.ad, LIMITS.MAX_TEXT) : '');
+    }
+    list.forEach(function (row, i) {
+      if (i === sourceIndex) return;
+      var step = row && row.adimlar && row.adimlar[0];
+      if (!step || step.d === 'yok') return;
+      var current = Array.isArray(step.davalilar) ? step.davalilar : [];
+      var next = [];
+      for (var k = 0; k < names.length; k += 1) {
+        var old = current[k];
+        next.push({ ad: names[k], t: old && isValidISO(old.t) ? old.t : '' });
+      }
+      step.davalilar = next;
+      step.t = latestDavaTeblig(step);
+    });
+    return list;
+  }
+
   function blankSteps() {
     return STEP_DEFS.map(function (_, i) {
       return i === 0 ? blankDavaStep('bekliyor') : { t: '', d: 'bekliyor' };
@@ -1150,6 +1176,7 @@
     isRowStepLate: isRowStepLate,
     normalizeStepStatus: normalizeStepStatus,
     latestDavaTeblig: latestDavaTeblig,
+    syncDavaDavalilar: syncDavaDavalilar,
     blankSteps: blankSteps,
     normalizeSteps: normalizeSteps,
     normalizeNotes: normalizeNotes,
