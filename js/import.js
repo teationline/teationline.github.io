@@ -17,6 +17,18 @@
     davaci: ['davaci', 'davacilar', 'davaciadi', 'davacilaradi', 'davacisi'],
     davali: ['davali', 'davalilar', 'davaliadi', 'davalilaradi', 'davalisi'],
     konu: ['konu', 'davakonusu', 'davakonu'],
+    davaDurum: ['davadurumu', 'davadurum', 'davadilekcesidurumu', 'davadilekcesidurum'],
+    davaDavaciTeblig: ['davadavaciteblig', 'davadavacitebligi', 'davadavacitebligtarihi', 'davadavacitebligtarih'],
+    davaDavali1Ad: ['davadavali1ad', 'davadavali1adi', 'davadavali1adsoyad'],
+    davaDavali1Teblig: ['davadavali1teblig', 'davadavali1tebligi', 'davadavali1tebligtarihi', 'davadavali1tebligtarih'],
+    davaDavali2Ad: ['davadavali2ad', 'davadavali2adi', 'davadavali2adsoyad'],
+    davaDavali2Teblig: ['davadavali2teblig', 'davadavali2tebligi', 'davadavali2tebligtarihi', 'davadavali2tebligtarih'],
+    davaDavali3Ad: ['davadavali3ad', 'davadavali3adi', 'davadavali3adsoyad'],
+    davaDavali3Teblig: ['davadavali3teblig', 'davadavali3tebligi', 'davadavali3tebligtarihi', 'davadavali3tebligtarih'],
+    davaDavali4Ad: ['davadavali4ad', 'davadavali4adi', 'davadavali4adsoyad'],
+    davaDavali4Teblig: ['davadavali4teblig', 'davadavali4tebligi', 'davadavali4tebligtarihi', 'davadavali4tebligtarih'],
+    davaDavali5Ad: ['davadavali5ad', 'davadavali5adi', 'davadavali5adsoyad'],
+    davaDavali5Teblig: ['davadavali5teblig', 'davadavali5tebligi', 'davadavali5tebligtarihi', 'davadavali5tebligtarih'],
     cevapDurum: ['cevapdurumu', 'cevapdurum', 'cevapdilekcesidurumu', 'cevapdilekcesidurum'],
     cevapTarih: [
       'cevap', 'cevaptarihi', 'cevaptebligi', 'cevaptebligtarihi',
@@ -98,6 +110,18 @@
     davaci: 'Davacı',
     davali: 'Davalı',
     konu: 'Konu',
+    davaDurum: 'Dava Durumu',
+    davaDavaciTeblig: 'Dava Davacı Tebliğ',
+    davaDavali1Ad: 'Dava Davalı 1 Ad',
+    davaDavali1Teblig: 'Dava Davalı 1 Tebliğ',
+    davaDavali2Ad: 'Dava Davalı 2 Ad',
+    davaDavali2Teblig: 'Dava Davalı 2 Tebliğ',
+    davaDavali3Ad: 'Dava Davalı 3 Ad',
+    davaDavali3Teblig: 'Dava Davalı 3 Tebliğ',
+    davaDavali4Ad: 'Dava Davalı 4 Ad',
+    davaDavali4Teblig: 'Dava Davalı 4 Tebliğ',
+    davaDavali5Ad: 'Dava Davalı 5 Ad',
+    davaDavali5Teblig: 'Dava Davalı 5 Tebliğ',
     cevapDurum: 'Cevap Durumu',
     cevapTarih: 'Cevap Tebliğ',
     cevabaDurum: 'Cevaba Cevap Durumu',
@@ -123,6 +147,12 @@
 
   var EXPORT_HEADERS = [
     'Yıl', 'Esas No', 'Davacı', 'Davalı', 'Konu',
+    'Dava Durumu', 'Dava Davacı Tebliğ',
+    'Dava Davalı 1 Ad', 'Dava Davalı 1 Tebliğ',
+    'Dava Davalı 2 Ad', 'Dava Davalı 2 Tebliğ',
+    'Dava Davalı 3 Ad', 'Dava Davalı 3 Tebliğ',
+    'Dava Davalı 4 Ad', 'Dava Davalı 4 Tebliğ',
+    'Dava Davalı 5 Ad', 'Dava Davalı 5 Tebliğ',
     'Cevap Durumu', 'Cevap Tebliğ',
     'Cevaba Cevap Durumu', 'Cevaba Cevap Tebliğ',
     'İkinci Cevap Durumu', 'İkinci Cevap Tebliğ',
@@ -510,65 +540,118 @@
     return out;
   }
 
+  function blankDavaYok() {
+    return { t: '', d: 'yok', davaci: '', davalilar: [] };
+  }
+
+  function yokSteps() {
+    return [blankDavaYok(), { t: '', d: 'yok' }, { t: '', d: 'yok' }, { t: '', d: 'yok' }];
+  }
+
+  function firstPartyDate(party, doc, recs) {
+    for (var i = 0; i < recs.length; i += 1) {
+      var d = party && party.dates && party.dates[recs[i]] ? party.dates[recs[i]][doc] : '';
+      if (d) return d;
+    }
+    return '';
+  }
+
+  function uyapDavaDate(parties, role, doc) {
+    for (var i = 0; i < parties.length; i += 1) {
+      var p = parties[i];
+      if (!p || p.role !== role) continue;
+      var d = firstPartyDate(p, doc, ['teblig', 'kayit']);
+      if (d) return d;
+    }
+    return '';
+  }
+
+  function uyapDavaPartyEntries(parties, role, doc) {
+    var out = [];
+    var byKey = Object.create(null);
+    (parties || []).forEach(function (p) {
+      if (!p || p.role !== role) return;
+      var name = toText(p.taraf);
+      var date = firstPartyDate(p, doc, ['teblig', 'kayit']);
+      if (!name && !date) return;
+      var k = normKey(name) || ('__' + out.length);
+      if (byKey[k]) {
+        if (!byKey[k].t && date) byKey[k].t = date;
+        return;
+      }
+      var entry = { ad: name, t: date };
+      byKey[k] = entry;
+      out.push(entry);
+    });
+    return out.slice(0, Core.LIMITS.MAX_DAVALILAR);
+  }
+
+  function buildDavaStep(parties, doc, davaciRole, davaliRole) {
+    var davaci = uyapDavaDate(parties, davaciRole, doc);
+    var davalilar = uyapDavaPartyEntries(parties, davaliRole, doc);
+    var hasDate = davalilar.some(function (e) { return !!e.t; });
+    var allDated = hasDate && davalilar.every(function (e) { return !!e.t; });
+    return {
+      t: Core.latestDavaTeblig({ davalilar: davalilar }),
+      d: allDated ? 'tamam' : 'bekliyor',
+      davaci: davaci,
+      davalilar: davalilar
+    };
+  }
+
   function buildKarsiSteps(parties, exempt, simple, hasKarsi) {
-    var yoks = [{ t: '', d: 'yok' }, { t: '', d: 'yok' }, { t: '', d: 'yok' }];
     if (!hasKarsi) return null;
-    if (exempt) return yoks;
-    var karsiTeblig = dateForPreferred(parties, ['davaci', 'davali'], 'karsi', 'teblig');
-    var karsiKayit = dateForPreferred(parties, ['davali', 'davaci'], 'karsi', 'kayit');
-    var karsiBase = karsiTeblig || karsiKayit;
+    if (exempt) return yokSteps();
+    var dava = buildDavaStep(parties, 'karsi', 'davali', 'davaci');
     var kCevapKayit = dateForPreferred(parties, ['davaci', 'davali'], 'cevap', 'kayit');
     var kCevapTeblig = dateForPreferred(parties, ['davali', 'davaci'], 'cevap', 'teblig');
     var kCevabaKayit = dateForPreferred(parties, ['davali', 'davaci'], 'cevaba', 'kayit');
     var kCevabaTeblig = dateForPreferred(parties, ['davaci', 'davali'], 'cevaba', 'teblig');
     var kIkinciKayit = dateForPreferred(parties, ['davaci', 'davali'], 'ikinci', 'kayit');
-    var s0;
-    if (kCevapKayit) s0 = { t: kCevapTeblig || kCevapKayit, d: 'tamam' };
-    else if (karsiBase) s0 = { t: karsiBase, d: 'bekliyor' };
-    else s0 = { t: '', d: 'bekliyor' };
     var s1;
-    if (exempt) s1 = { t: '', d: 'yok' };
-    else if (kCevabaKayit) s1 = { t: kCevabaTeblig || kCevabaKayit, d: 'tamam' };
-    else if (kCevapTeblig) s1 = { t: kCevapTeblig, d: 'bekliyor' };
-    else s1 = { t: '', d: 'yok' };
+    if (kCevapKayit) s1 = { t: kCevapTeblig || kCevapKayit, d: 'tamam' };
+    else s1 = { t: '', d: 'bekliyor' };
     var s2;
-    if (exempt || s1.d === 'yok') s2 = { t: '', d: 'yok' };
-    else if (kIkinciKayit) s2 = { t: kCevabaTeblig || kIkinciKayit, d: 'tamam' };
-    else if (kCevabaTeblig) s2 = { t: kCevabaTeblig, d: 'bekliyor' };
+    if (kCevabaKayit) s2 = { t: kCevabaTeblig || kCevabaKayit, d: 'tamam' };
+    else if (kCevapTeblig) s2 = { t: kCevapTeblig, d: 'bekliyor' };
     else s2 = { t: '', d: 'yok' };
+    var s3;
+    if (s2.d === 'yok') s3 = { t: '', d: 'yok' };
+    else if (kIkinciKayit) s3 = { t: kCevabaTeblig || kIkinciKayit, d: 'tamam' };
+    else if (kCevabaTeblig) s3 = { t: kCevabaTeblig, d: 'bekliyor' };
+    else s3 = { t: '', d: 'yok' };
     if (simple) {
-      s1 = { t: '', d: 'yok' };
       s2 = { t: '', d: 'yok' };
+      s3 = { t: '', d: 'yok' };
     }
-    return [s0, s1, s2];
+    return [dava, s1, s2, s3];
   }
 
   function buildMainSteps(parties, exempt, simple) {
-    if (exempt) return [{ t: '', d: 'yok' }, { t: '', d: 'yok' }, { t: '', d: 'yok' }];
-    var davaTeblig = dateForPreferred(parties, ['davali', 'davaci'], 'dava', 'teblig');
+    if (exempt) return yokSteps();
+    var dava = buildDavaStep(parties, 'dava', 'davaci', 'davali');
     var cevapKayit = dateForPreferred(parties, ['davali', 'davaci'], 'cevap', 'kayit');
     var cevapTeblig = dateForPreferred(parties, ['davaci', 'davali'], 'cevap', 'teblig');
     var cevabaKayit = dateForPreferred(parties, ['davaci', 'davali'], 'cevaba', 'kayit');
     var cevabaTeblig = dateForPreferred(parties, ['davali', 'davaci'], 'cevaba', 'teblig');
     var ikinciKayit = dateForPreferred(parties, ['davali', 'davaci'], 'ikinci', 'kayit');
-    var s0;
-    if (cevapKayit) s0 = { t: cevapTeblig || cevapKayit, d: 'tamam' };
-    else if (davaTeblig) s0 = { t: davaTeblig, d: 'bekliyor' };
-    else s0 = { t: '', d: 'bekliyor' };
     var s1;
-    if (cevabaKayit) s1 = { t: cevabaTeblig || cevabaKayit, d: 'tamam' };
-    else if (cevapTeblig) s1 = { t: cevapTeblig, d: 'bekliyor' };
-    else s1 = { t: '', d: 'yok' };
+    if (cevapKayit) s1 = { t: cevapTeblig || cevapKayit, d: 'tamam' };
+    else s1 = { t: '', d: 'bekliyor' };
     var s2;
-    if (s1.d === 'yok') s2 = { t: '', d: 'yok' };
-    else if (ikinciKayit) s2 = { t: cevabaTeblig || ikinciKayit, d: 'tamam' };
-    else if (cevabaTeblig) s2 = { t: cevabaTeblig, d: 'bekliyor' };
+    if (cevabaKayit) s2 = { t: cevabaTeblig || cevabaKayit, d: 'tamam' };
+    else if (cevapTeblig) s2 = { t: cevapTeblig, d: 'bekliyor' };
     else s2 = { t: '', d: 'yok' };
+    var s3;
+    if (s2.d === 'yok') s3 = { t: '', d: 'yok' };
+    else if (ikinciKayit) s3 = { t: cevabaTeblig || ikinciKayit, d: 'tamam' };
+    else if (cevabaTeblig) s3 = { t: cevabaTeblig, d: 'bekliyor' };
+    else s3 = { t: '', d: 'yok' };
     if (simple) {
-      s1 = { t: '', d: 'yok' };
       s2 = { t: '', d: 'yok' };
+      s3 = { t: '', d: 'yok' };
     }
-    return [s0, s1, s2];
+    return [dava, s1, s2, s3];
   }
 
   function finalizeUyapGroup(group) {
@@ -742,10 +825,61 @@
     { status: 'ikinciDurum', date: 'ikinciTarih', label: 'İkinci cevap' }
   ];
 
-  function parseStepsFromRow(row, map, rowNumber, errors) {
+  function hasDavaColumns(map) {
+    if (map.davaDurum != null || map.davaDavaciTeblig != null) return true;
+    for (var k = 1; k <= Core.LIMITS.MAX_DAVALILAR; k += 1) {
+      if (map['davaDavali' + k + 'Ad'] != null || map['davaDavali' + k + 'Teblig'] != null) return true;
+    }
+    return false;
+  }
+
+  function parseDavaStepFromRow(row, map, rowNumber, errors) {
+    var rawStatus = field(row, map, 'davaDurum');
+    var statusText = isBlank(rawStatus) ? '' : toText(rawStatus);
+    var rawDavaci = field(row, map, 'davaDavaciTeblig');
+    var davaci = parseDateLoose(rawDavaci);
+    if (!isBlank(rawDavaci) && !davaci) {
+      errors.push('Satır ' + rowNumber + ': ' + HEADER_LABELS.davaDavaciTeblig + ' tarihi okunamadı (“' + toText(rawDavaci) + '”).');
+    }
+    var davalilar = [];
+    for (var k = 1; k <= Core.LIMITS.MAX_DAVALILAR; k += 1) {
+      var ad = toText(field(row, map, 'davaDavali' + k + 'Ad'));
+      var tRaw = field(row, map, 'davaDavali' + k + 'Teblig');
+      var t = parseDateLoose(tRaw);
+      if (!isBlank(tRaw) && !t) {
+        errors.push('Satır ' + rowNumber + ': ' + HEADER_LABELS['davaDavali' + k + 'Teblig'] + ' tarihi okunamadı (“' + toText(tRaw) + '”).');
+      }
+      if (ad || t) davalilar.push({ ad: ad, t: t || '' });
+    }
+    var st = '';
+    if (statusText) {
+      st = Core.normalizeStepStatus(statusText);
+      if (!st) {
+        errors.push('Satır ' + rowNumber + ': Dava dilekçesi durumu geçersiz (“' + statusText + '”). Bekliyor / Tamamlandı / Yok yazın.');
+      }
+    }
+    if (!st) {
+      var hasDate = !!davaci || davalilar.some(function (e) { return !!e.t; });
+      st = hasDate ? 'tamam' : 'bekliyor';
+    }
+    if (st === 'yok') {
+      var hasInfo = !!davaci || davalilar.some(function (e) { return !!(e.ad || e.t); });
+      if (hasInfo) {
+        errors.push('Satır ' + rowNumber + ': Dava dilekçesi “Yok” seçili adımda tebliğ bilgisi olmamalı.');
+      }
+      return { t: '', d: 'yok', davaci: '', davalilar: [] };
+    }
+    return {
+      t: Core.latestDavaTeblig({ davalilar: davalilar }),
+      d: st,
+      davaci: davaci || '',
+      davalilar: davalilar
+    };
+  }
+
+  function parseResponseStepsFromRow(row, map, rowNumber, errors) {
     var steps = [];
-    var statuses = [];
-    for (var i = 0; i < 3; i += 1) {
+    for (var i = 0; i < STEP_COLUMNS.length; i += 1) {
       var col = STEP_COLUMNS[i];
       var rawStatus = field(row, map, col.status);
       var rawDate = field(row, map, col.date);
@@ -768,20 +902,36 @@
       }
       if (st === 'tamam' && !date) {
         errors.push('Satır ' + rowNumber + ': ' + col.label + ' “Tamamlandı” için tebliğ tarihi gerekli.');
-      } else if (st === 'tamam' && statusText && Core.normalizeStepStatus(statusText) !== 'tamam') {
-        // durum çelişkisi: tarih var, durum 'bekliyor' ise tarih korunur
       }
-      statuses.push(st);
       if (st === 'yok') steps.push({ t: '', d: 'yok' });
       else if (st === 'tamam') steps.push({ t: date || '', d: 'tamam' });
       else steps.push({ t: date || '', d: 'bekliyor' });
     }
-    var stopped = false;
-    for (var j = 0; j < 3; j += 1) {
-      if (stopped && steps[j].d !== 'yok') {
-        errors.push('Satır ' + rowNumber + ': ' + STEP_COLUMNS[j].label + ' adımı “Yok” olamaz; önceki adım “Yok” ise sonrakiler de “Yok” olmalı.');
+    return steps;
+  }
+
+  function parseStepsFromRow(row, map, rowNumber, errors) {
+    var hasDava = hasDavaColumns(map);
+    var legacySteps = parseResponseStepsFromRow(row, map, rowNumber, errors);
+    if (!hasDava) {
+      var stoppedLegacy = false;
+      for (var j = 0; j < 3; j += 1) {
+        if (stoppedLegacy && legacySteps[j].d !== 'yok') {
+          errors.push('Satır ' + rowNumber + ': ' + STEP_COLUMNS[j].label + ' adımı “Yok” olamaz; önceki adım “Yok” ise sonrakiler de “Yok” olmalı.');
+        }
+        if (legacySteps[j].d === 'yok') stoppedLegacy = true;
       }
-      if (steps[j].d === 'yok') stopped = true;
+      return Core.normalizeSteps(legacySteps);
+    }
+    var davaStep = parseDavaStepFromRow(row, map, rowNumber, errors);
+    var steps = [davaStep].concat(legacySteps);
+    var stopped = false;
+    for (var s = 0; s < steps.length; s += 1) {
+      if (stopped && steps[s].d !== 'yok') {
+        var label = s === 0 ? 'Dava dilekçesi' : STEP_COLUMNS[s - 1].label;
+        errors.push('Satır ' + rowNumber + ': ' + label + ' adımı “Yok” olamaz; önceki adım “Yok” ise sonrakiler de “Yok” olmalı.');
+      }
+      if (steps[s].d === 'yok') stopped = true;
     }
     return steps;
   }
@@ -1118,7 +1268,17 @@
   }
 
   function cloneSteps(steps) {
-    return (steps || []).map(function (s) { return { t: s.t, d: s.d }; });
+    return (steps || []).map(function (s) {
+      if (!s || typeof s !== 'object') return { t: '', d: 'yok' };
+      var out = { t: s.t || '', d: s.d || '' };
+      if (s.davaci != null) out.davaci = s.davaci;
+      if (Array.isArray(s.davalilar)) {
+        out.davalilar = s.davalilar.map(function (e) {
+          return { ad: e && e.ad ? e.ad : '', t: e && e.t ? e.t : '' };
+        });
+      }
+      return out;
+    });
   }
 
   function cloneCase(c) {
@@ -1298,10 +1458,24 @@
     };
   }
 
+  function formatDavaCols(step) {
+    var st = step || {};
+    var durum = st.d || 'yok';
+    if (durum === 'yok') return ['yok', '', '', '', '', '', '', '', '', '', '', ''];
+    var cols = [durum, Core.isValidISO(st.davaci) ? Core.formatDate(st.davaci) : ''];
+    var entries = Array.isArray(st.davalilar) ? st.davalilar : [];
+    for (var k = 0; k < Core.LIMITS.MAX_DAVALILAR; k += 1) {
+      var e = entries[k];
+      cols.push(e && e.ad ? e.ad : '');
+      cols.push(e && Core.isValidISO(e.t) ? Core.formatDate(e.t) : '');
+    }
+    return cols;
+  }
+
   function caseToExportRows(c) {
     var rows = [];
     var mainSteps = c.rows[0] ? c.rows[0].adimlar : Core.blankSteps();
-    var mainCols = [formatStepForExport(mainSteps[0]), formatStepForExport(mainSteps[1]), formatStepForExport(mainSteps[2])];
+    var mainCols = [formatStepForExport(mainSteps[1]), formatStepForExport(mainSteps[2]), formatStepForExport(mainSteps[3])];
     var emptyExtra = ['', '', '', '', '', '', '', '', ''];
     var bekleticiCols = [
       c.bekletici ? 'evet' : 'hayır',
@@ -1317,35 +1491,52 @@
       c.yurtdisi && c.yurtdisiSonSoru ? Core.formatDate(c.yurtdisiSonSoru) : ''
     ];
     rows.push([
-      c.yil, c.esas, c.davaci, c.davali, c.konu,
-      mainCols[0].durum, mainCols[0].tarih,
-      mainCols[1].durum, mainCols[1].tarih,
-      mainCols[2].durum, mainCols[2].tarih,
-      c.onInc ? Core.formatDate(c.onInc) : '',
-      c.yapildi ? 'evet' : 'hayır',
-      'Asıl dava', '', '', ''
-    ].concat(bekleticiCols, yurtdisiCols));
+      c.yil, c.esas, c.davaci, c.davali, c.konu
+    ].concat(
+      formatDavaCols(mainSteps[0]),
+      [
+        mainCols[0].durum, mainCols[0].tarih,
+        mainCols[1].durum, mainCols[1].tarih,
+        mainCols[2].durum, mainCols[2].tarih,
+        c.onInc ? Core.formatDate(c.onInc) : '',
+        c.yapildi ? 'evet' : 'hayır',
+        'Asıl dava', '', '', ''
+      ],
+      bekleticiCols,
+      yurtdisiCols
+    ));
     (c.rows || []).slice(1).forEach(function (r) {
-      var st = [formatStepForExport(r.adimlar[0]), formatStepForExport(r.adimlar[1]), formatStepForExport(r.adimlar[2])];
+      var subSteps = r.adimlar || [];
+      var st = [formatStepForExport(subSteps[1]), formatStepForExport(subSteps[2]), formatStepForExport(subSteps[3])];
       if (r.tur === 'Karşı dava') {
         rows.push([
-          '', '', '', '', '',
-          st[0].durum, st[0].tarih,
-          st[1].durum, st[1].tarih,
-          st[2].durum, st[2].tarih,
-          '', '', 'Karşı dava', c.yil + '/' + c.esas, '', ''
-        ].concat(emptyExtra));
+          '', '', '', '', ''
+        ].concat(
+          formatDavaCols(subSteps[0]),
+          [
+            st[0].durum, st[0].tarih,
+            st[1].durum, st[1].tarih,
+            st[2].durum, st[2].tarih,
+            '', '', 'Karşı dava', c.yil + '/' + c.esas, '', ''
+          ],
+          emptyExtra
+        ));
       } else if (r.tur === 'Birleşen dava') {
         var ref = parseRef(r.ad);
         var yilOut = ref ? '' : c.yil;
         var esasOut = ref ? ref.key : r.ad;
         rows.push([
-          yilOut, esasOut, '', '', '',
-          st[0].durum, st[0].tarih,
-          st[1].durum, st[1].tarih,
-          st[2].durum, st[2].tarih,
-          '', '', 'Birleşen dava', c.yil + '/' + c.esas, r.davaci || '', r.davali || ''
-        ].concat(emptyExtra));
+          yilOut, esasOut, '', '', ''
+        ].concat(
+          formatDavaCols(subSteps[0]),
+          [
+            st[0].durum, st[0].tarih,
+            st[1].durum, st[1].tarih,
+            st[2].durum, st[2].tarih,
+            '', '', 'Birleşen dava', c.yil + '/' + c.esas, r.davaci || '', r.davali || ''
+          ],
+          emptyExtra
+        ));
       }
     });
     return rows;
@@ -1392,41 +1583,39 @@
     var yil = today.slice(0, 4);
     var rows = [EXPORT_HEADERS.slice()];
     rows.push([
-      yil, 301, 'Ayşe Yılmaz', 'ABC İnşaat Ltd. Şti.', 'Alacak',
-      'tamam', '05.10.' + yil,
-      'tamam', '03.11.' + yil,
-      'yok', '',
-      '20.11.' + yil, 'evet',
-      'Asıl dava', '', '', '',
-      'evet', 'İstanbul 3. Asliye Hukuk Mahkemesi', '2025/812', '05.01.' + yil,
-      'hayır', '', '', '', ''
-    ]);
+      yil, 301, 'Ayşe Yılmaz', 'ABC İnşaat Ltd. Şti.', 'Alacak'
+    ].concat(
+      ['tamam', '01.10.' + yil, 'ABC İnşaat Ltd. Şti.', '01.10.' + yil, '', '', '', '', '', '', '', ''],
+      ['tamam', '05.10.' + yil, 'tamam', '03.11.' + yil, 'yok', ''],
+      ['20.11.' + yil, 'evet', 'Asıl dava', '', '', ''],
+      ['evet', 'İstanbul 3. Asliye Hukuk Mahkemesi', '2025/812', '05.01.' + yil],
+      ['hayır', '', '', '', '']
+    ));
     rows.push([
-      '', '', '', '', '',
-      'tamam', '10.10.' + yil,
-      'tamam', '28.10.' + yil,
-      'yok', '',
-      '', '', 'Karşı dava', yil + '/301', '', '',
-      '', '', '', '', '', '', '', '', ''
-    ]);
+      '', '', '', '', ''
+    ].concat(
+      ['tamam', '01.10.' + yil, 'Ayşe Yılmaz', '01.10.' + yil, '', '', '', '', '', '', '', ''],
+      ['tamam', '10.10.' + yil, 'tamam', '28.10.' + yil, 'yok', ''],
+      ['', '', 'Karşı dava', yil + '/301', '', ''],
+      ['', '', '', '', '', '', '', '', '']
+    ));
     rows.push([
-      yil, 302, 'Mehmet Kaya', 'XYZ Ticaret A.Ş.', 'Tazminat',
-      'bekliyor', '01.12.' + yil,
-      'yok', '',
-      'yok', '',
-      '', 'hayır',
-      'Asıl dava', '', '', '',
-      'hayır', '', '', '',
-      'evet', 'Almanya', 'Münih Başkonsolosluğu', '10.02.' + yil, ''
-    ]);
+      yil, 302, 'Mehmet Kaya', 'XYZ Ticaret A.Ş.', 'Tazminat'
+    ].concat(
+      ['tamam', '01.11.' + yil, 'XYZ Ticaret A.Ş.', '01.11.' + yil, '', '', '', '', '', '', '', ''],
+      ['bekliyor', '', 'yok', '', 'yok', ''],
+      ['', 'hayır', 'Asıl dava', '', '', ''],
+      ['hayır', '', '', ''],
+      ['evet', 'Almanya', 'Münih Başkonsolosluğu', '10.02.' + yil, '']
+    ));
     rows.push([
-      '', yil + '/410', '', '', '',
-      'tamam', '20.11.' + yil,
-      'yok', '',
-      'yok', '',
-      '', '', 'Birleşen dava', yil + '/302', 'Ali Veli', 'Nur A.Ş.',
-      '', '', '', '', '', '', '', '', ''
-    ]);
+      '', yil + '/410', '', '', ''
+    ].concat(
+      ['tamam', '15.11.' + yil, 'Nur A.Ş.', '15.11.' + yil, '', '', '', '', '', '', '', ''],
+      ['tamam', '20.11.' + yil, 'yok', '', 'yok', ''],
+      ['', '', 'Birleşen dava', yil + '/302', 'Ali Veli', 'Nur A.Ş.'],
+      ['', '', '', '', '', '', '', '', '']
+    ));
     return rows;
   }
 

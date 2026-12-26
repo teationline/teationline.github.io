@@ -15,6 +15,9 @@
 
   var COL_WIDTHS = [
     { wch: 6 }, { wch: 9 }, { wch: 26 }, { wch: 26 }, { wch: 20 },
+    { wch: 14 }, { wch: 16 },
+    { wch: 22 }, { wch: 16 }, { wch: 22 }, { wch: 16 }, { wch: 22 }, { wch: 16 },
+    { wch: 22 }, { wch: 16 }, { wch: 22 }, { wch: 16 },
     { wch: 15 }, { wch: 13 }, { wch: 19 }, { wch: 16 }, { wch: 17 },
     { wch: 14 }, { wch: 13 }, { wch: 9 }, { wch: 14 }, { wch: 12 },
     { wch: 22 }, { wch: 22 },
@@ -87,6 +90,7 @@
     storageOk: true,
     modal: null,
     edit: null,
+    notesCaseId: null,
     isNew: false,
     editErrors: [],
     subModal: null,
@@ -598,7 +602,8 @@
     if (state.modal === 'edit') {
       html = editModalHtml();
       if (state.subModal) html += subModalHtml();
-    } else if (state.modal === 'import') html = importModalHtml();
+    } else if (state.modal === 'notes') html = notesModalHtml();
+    else if (state.modal === 'import') html = importModalHtml();
     else if (state.modal === 'export') html = exportModalHtml();
     else if (state.modal === 'settings') html = settingsModalHtml();
     root.innerHTML = html;
@@ -614,6 +619,7 @@
     if (!state.modal) return;
     state.modal = null;
     state.edit = null;
+    state.notesCaseId = null;
     state.isNew = false;
     state.editErrors = [];
     state.subModal = null;
@@ -646,36 +652,97 @@
     return Core.isHalfHoliday(iso) ? ' · Arefe günü (13:00\'ten sonra tatil)' : '';
   }
 
-  function stepHint(step, today, options) {
-    var d = step && step.d ? step.d : 'yok';
+  function stepHint(row, j, today, options) {
+    var steps = row && Array.isArray(row.adimlar) ? row.adimlar : [];
+    var step = steps[j] || {};
+    var d = step.d || 'yok';
     if (d === 'yok') return { text: 'Bu adım uygulanmıyor.', cls: '' };
+    if (j === 0) {
+      var due0 = Core.stepDueDate(row, 0, options);
+      if (!due0) {
+        return {
+          text: d === 'tamam' ? 'Tamamlandı · Davalı tebliğ tarihi girilmedi.' : 'Davalı tebliğ tarihi girilmedi.',
+          cls: ''
+        };
+      }
+      var next = steps[1];
+      var nextWaiting = next && next.d === 'bekliyor';
+      var prefix = d === 'tamam' ? 'Tamamlandı · ' : '';
+      if (nextWaiting && due0 < today) return { text: prefix + 'Cevap süresi doldu · Son gün ' + Core.formatDate(due0) + arefeHintSuffix(due0), cls: 'late' };
+      if (nextWaiting && due0 === today) return { text: prefix + 'Cevap için son gün bugün (' + Core.formatDate(due0) + ')' + arefeHintSuffix(due0), cls: 'today' };
+      return { text: prefix + 'Cevap süresi sonu ' + Core.formatDate(due0) + arefeHintSuffix(due0), cls: 'ok' };
+    }
     if (d === 'tamam') {
-      var dueDone = Core.dueDate(step, options);
       if (!Core.isValidISO(step.t)) return { text: 'Tamamlandı için tebliğ tarihi girin.', cls: '' };
+      var dueDone = Core.stepDueDate(row, j, options);
       return { text: 'Tamamlandı · Süre sonu ' + Core.formatDate(dueDone) + arefeHintSuffix(dueDone), cls: 'ok' };
     }
-    if (!Core.isValidISO(step.t)) return { text: 'Tebliğ tarihi girilmedi.', cls: '' };
-    var due = Core.dueDate(step, options);
-    if (Core.isStepLate(step, today, options)) return { text: 'Süre doldu · Son gün ' + Core.formatDate(due) + arefeHintSuffix(due), cls: 'late' };
+    var due = Core.stepDueDate(row, j, options);
+    if (!due) {
+      var prev = steps[j - 1];
+      if (prev && prev.d === 'yok') return { text: 'Önceki adım uygulanmıyor.', cls: '' };
+      return { text: 'Önceki adımın tebliğ tarihi girilmedi.', cls: '' };
+    }
+    if (Core.isRowStepLate(row, j, today, options)) return { text: 'Süre doldu · Son gün ' + Core.formatDate(due) + arefeHintSuffix(due), cls: 'late' };
     if (due === today) return { text: 'Son gün bugün (' + Core.formatDate(due) + ')' + arefeHintSuffix(due), cls: 'today' };
     return { text: 'Süre sonu ' + Core.formatDate(due) + arefeHintSuffix(due), cls: 'ok' };
   }
 
+  function statusOptionsHtml(current) {
+    var labels = { bekliyor: 'Bekliyor', tamam: 'Tamamlandı', yok: 'Yok' };
+    return ['bekliyor', 'tamam', 'yok'].map(function (v) {
+      return '<option value="' + v + '"' + (current === v ? ' selected' : '') + '>' + labels[v] + '</option>';
+    }).join('');
+  }
+
+  function davaEditorHtml(row, i, today) {
+    var st = (row.adimlar && row.adimlar[0]) || Core.blankSteps()[0];
+    var isYok = st.d === 'yok';
+    var hint = stepHint(row, 0, today, Core.legalOptions(state.edit));
+    var davalilar = Array.isArray(st.davalilar) ? st.davalilar : [];
+    if (!davalilar.length && Core.isValidISO(st.t)) davalilar = [{ ad: '', t: st.t }];
+    var dis = isYok ? ' disabled' : '';
+    var rowsHtml = davalilar.map(function (entry, k) {
+      return '<div class="dava-davali-row" data-dava-row data-row="' + i + '" data-idx="' + k + '">' +
+        '<div class="field"><label for="dava-ad-' + i + '-' + k + '">Davalı ' + (k + 1) + ' adı</label>' +
+          '<input type="text" id="dava-ad-' + i + '-' + k + '" data-dava-ad data-row="' + i + '" data-idx="' + k + '" maxlength="' + Core.LIMITS.MAX_TEXT + '" value="' + esc(entry.ad || '') + '" placeholder="Ad Soyad / unvan" autocomplete="off"' + dis + '></div>' +
+        '<div class="field"><label for="dava-date-' + i + '-' + k + '">Tebliğ tarihi</label>' +
+          '<input type="date" id="dava-date-' + i + '-' + k + '" data-dava-date data-row="' + i + '" data-idx="' + k + '" value="' + esc(entry.t || '') + '"' + dis + '></div>' +
+        '<button type="button" class="btn-link danger" data-act="remove-davali" data-row="' + i + '" data-idx="' + k + '"' + dis + '>Kaldır</button>' +
+      '</div>';
+    }).join('');
+    if (!davalilar.length) rowsHtml = '<div class="dava-davali-empty">Henüz davalı tebliğ tarihi eklenmedi.</div>';
+    var addDisabled = isYok || davalilar.length >= Core.LIMITS.MAX_DAVALILAR;
+    return '<div class="step-editor step-editor-dava">' +
+      '<div class="step-top"><span class="step-num">1</span><span class="step-name">' + esc(Core.STEPS[0]) + '</span></div>' +
+      '<div class="step-controls">' +
+        '<select data-step-status="0" data-row="' + i + '" aria-label="' + esc(Core.STEPS[0]) + ' durumu">' + statusOptionsHtml(st.d) + '</select>' +
+        '<div class="step-due' + (hint.cls ? ' ' + hint.cls : '') + '" data-due="' + i + '-0">' + esc(hint.text) + '</div>' +
+      '</div>' +
+      '<div class="dava-fields">' +
+        '<div class="field dava-davaci"><label for="dava-davaci-' + i + '">Davacı tebliğ tarihi</label>' +
+          '<input type="date" id="dava-davaci-' + i + '" data-dava-davaci data-row="' + i + '" value="' + esc(st.davaci || '') + '"' + dis + '>' +
+          '<span class="help">Yalnızca kayıt amaçlıdır; süre hesabına dahil edilmez.</span></div>' +
+        '<div class="dava-davali-head"><span>Davalılar</span>' +
+          '<button type="button" class="btn ghost sm" data-act="add-davali" data-row="' + i + '"' + (addDisabled ? ' disabled' : '') + '>+ Davalı ekle</button></div>' +
+        '<div class="dava-davali-list">' + rowsHtml + '</div>' +
+      '</div>' +
+    '</div>';
+  }
+
   function stepEditorHtml(row, i, j, stopped, today) {
     var st = row.adimlar[j] || { t: '', d: 'bekliyor' };
-    var simple = state.edit && state.edit.usul === 'basit' && j > 0;
+    var simple = state.edit && state.edit.usul === 'basit' && j > 1;
     var blocked = stopped || simple;
     var isYok = st.d === 'yok';
-    var hint = stepHint(st, today, Core.legalOptions(state.edit));
-    var opts = ['bekliyor', 'tamam', 'yok'].map(function (v) {
-      var labels = { bekliyor: 'Bekliyor', tamam: 'Tamamlandı', yok: 'Yok' };
-      return '<option value="' + v + '"' + (st.d === v ? ' selected' : '') + '>' + labels[v] + '</option>';
-    }).join('');
+    var waiting = st.d === 'bekliyor';
+    var hint = stepHint(row, j, today, Core.legalOptions(state.edit));
+    var dateValue = waiting ? '' : (st.t || '');
     return '<div class="step-editor">' +
       '<div class="step-top"><span class="step-num">' + (j + 1) + '</span><span class="step-name">' + esc(Core.STEPS[j]) + '</span></div>' +
       '<div class="step-controls">' +
-        '<select data-step-status="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' durumu"' + (blocked ? ' disabled' : '') + '>' + opts + '</select>' +
-        '<input type="date" data-step-date="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' tebliğ tarihi" value="' + esc(st.t || '') + '"' + (blocked || isYok ? ' disabled' : '') + '>' +
+        '<select data-step-status="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' durumu"' + (blocked ? ' disabled' : '') + '>' + statusOptionsHtml(st.d) + '</select>' +
+        '<input type="date" data-step-date="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' tebliğ tarihi" value="' + esc(dateValue) + '"' + (blocked || isYok || waiting ? ' disabled' : '') + '>' +
         '<div class="step-due' + (hint.cls ? ' ' + hint.cls : '') + '" data-due="' + i + '-' + j + '">' + esc(hint.text) + '</div>' +
       '</div>' +
     '</div>';
@@ -708,8 +775,9 @@
       '</div>';
     }
     html += '<div class="steps-editor">';
-    var stopped = false;
-    for (var j = 0; j < 3; j += 1) {
+    html += davaEditorHtml(row, i, today);
+    var stopped = !!(row.adimlar[0] && row.adimlar[0].d === 'yok');
+    for (var j = 1; j < Core.STEPS.length; j += 1) {
       html += stepEditorHtml(row, i, j, stopped, today);
       var cur = row.adimlar[j];
       if (cur && cur.d === 'yok') stopped = true;
@@ -1029,6 +1097,114 @@
     return null;
   }
 
+  function formatNoteDate(value) {
+    if (!value) return '';
+    var d = new Date(value);
+    if (isNaN(d.getTime())) return String(value);
+    return Core.formatDate(Core.dateToISO(d)) + ' ' + Core.pad2(d.getHours()) + ':' + Core.pad2(d.getMinutes());
+  }
+
+  function notesModalHtml() {
+    var found = state.notesCaseId ? findCase(state.notesCaseId) : null;
+    if (!found) return '';
+    var c = found.item;
+    var notes = Array.isArray(c.notlar) ? c.notlar : [];
+    var atMax = notes.length >= Core.LIMITS.MAX_NOTES_PER_CASE;
+    var listHtml = '';
+    if (!notes.length) {
+      listHtml = '<div class="notes-empty">Bu dosyada henüz not yok.</div>';
+    } else {
+      listHtml = '<div class="notes-list">' + notes.slice().reverse().map(function (n) {
+        return '<div class="note-item">' +
+          '<div class="note-text">' + esc(n.text) + '</div>' +
+          '<div class="note-meta"><span>' + esc(formatNoteDate(n.createdAt)) + '</span>' +
+            '<button type="button" class="btn-link danger" data-act="delete-note" data-note-id="' + esc(n.id) + '">Sil</button></div>' +
+        '</div>';
+      }).join('') + '</div>';
+    }
+    var body = '<div class="modal-body">' +
+      '<div class="notes-case-meta"><b>' + esc(c.yil) + '/' + esc(c.esas) + '</b>' +
+        '<span>' + esc(c.davaci) + ' – ' + esc(c.davali) + '</span></div>' +
+      listHtml +
+      '<form id="noteForm" class="note-form" novalidate>' +
+        '<label for="noteText">Yeni not</label>' +
+        '<textarea id="noteText" maxlength="' + Core.LIMITS.MAX_NOTE_TEXT + '" rows="3" placeholder="Dosyaya not ekleyin..."' + (atMax ? ' disabled' : '') + '></textarea>' +
+        '<div class="note-form-foot">' +
+          '<span class="modal-note">' + notes.length + ' / ' + Core.LIMITS.MAX_NOTES_PER_CASE + ' not · En fazla ' + Core.LIMITS.MAX_NOTE_TEXT + ' karakter</span>' +
+          '<button type="submit" class="btn primary sm"' + (atMax ? ' disabled' : '') + '>Not ekle</button>' +
+        '</div>' +
+      '</form>' +
+    '</div>';
+    var foot = '<div class="foot-right"><button type="button" class="btn ghost" data-act="close-modal">Kapat</button></div>';
+    return modalShell({
+      eyebrow: 'Dosya notları',
+      title: c.yil + '/' + c.esas,
+      cls: 'modal-notes',
+      body: body,
+      foot: foot
+    });
+  }
+
+  function openNotes(id) {
+    var found = findCase(id);
+    if (!found) {
+      toast('Dosya bulunamadı.', 'err');
+      return;
+    }
+    rememberFocus();
+    state.sidebarOpen = false;
+    state.modal = 'notes';
+    state.notesCaseId = id;
+    renderModal();
+    focusEl('#noteText');
+  }
+
+  function addNote() {
+    var found = state.notesCaseId ? findCase(state.notesCaseId) : null;
+    if (!found) return;
+    var input = document.getElementById('noteText');
+    var text = input ? String(input.value || '').trim() : '';
+    if (!text) {
+      toast('Not metni girin.', 'warn');
+      if (input) input.focus();
+      return;
+    }
+    if (text.length > Core.LIMITS.MAX_NOTE_TEXT) {
+      toast('Not metni en fazla ' + Core.LIMITS.MAX_NOTE_TEXT + ' karakter olabilir.', 'warn');
+      if (input) input.focus();
+      return;
+    }
+    var c = found.item;
+    var notes = Array.isArray(c.notlar) ? c.notlar.slice() : [];
+    if (notes.length >= Core.LIMITS.MAX_NOTES_PER_CASE) {
+      toast('Bir dosyada en fazla ' + Core.LIMITS.MAX_NOTES_PER_CASE + ' not olabilir.', 'warn');
+      return;
+    }
+    notes.push({ id: Core.newId('n'), text: text, createdAt: new Date().toISOString() });
+    c.notlar = Core.normalizeNotes(notes);
+    state.data.cases[found.index] = Core.normalizeCase(c, c.id || Core.newId('c'));
+    persist();
+    render();
+    renderModal();
+    focusEl('#noteText');
+    toast('Not eklendi.', 'ok');
+  }
+
+  function deleteNote(noteId) {
+    var found = state.notesCaseId ? findCase(state.notesCaseId) : null;
+    if (!found) return;
+    var c = found.item;
+    var notes = Array.isArray(c.notlar) ? c.notlar : [];
+    if (!notes.some(function (n) { return n.id === noteId; })) return;
+    c.notlar = Core.normalizeNotes(notes.filter(function (n) { return n.id !== noteId; }));
+    state.data.cases[found.index] = Core.normalizeCase(c, c.id || Core.newId('c'));
+    persist();
+    render();
+    renderModal();
+    focusEl('#noteText');
+    toast('Not silindi.', 'ok');
+  }
+
   function openNewCase() {
     rememberFocus();
     state.sidebarOpen = false;
@@ -1057,6 +1233,7 @@
       yurtdisiKonsolosluk: '',
       yurtdisiBaslangic: '',
       yurtdisiSonSoru: '',
+      notlar: [],
       rows: [Core.blankRow('Asıl dava')]
     };
     render();
@@ -1130,13 +1307,50 @@
         row.davaci = '';
         row.davali = '';
       }
-      if (!row.adimlar || row.adimlar.length !== 3) row.adimlar = Core.blankSteps();
-      for (var j = 0; j < 3; j += 1) {
+      if (!Array.isArray(row.adimlar) || row.adimlar.length < Core.STEPS.length) row.adimlar = Core.normalizeSteps(row.adimlar);
+      var davaOld = row.adimlar[0] || { t: '', d: 'bekliyor', davaci: '', davalilar: [] };
+      var davaSel = form.querySelector('[data-step-status="0"][data-row="' + i + '"]');
+      var davaStatus = Core.normalizeStepStatus(davaSel ? davaSel.value : davaOld.d) || 'bekliyor';
+      if (davaStatus === 'yok') {
+        row.adimlar[0] = { t: '', d: 'yok', davaci: '', davalilar: [] };
+      } else {
+        var davaciEl = form.querySelector('[data-dava-davaci][data-row="' + i + '"]');
+        var davaciVal = davaciEl ? davaciEl.value : (davaOld.davaci || '');
+        if (!Core.isValidISO(davaciVal)) davaciVal = '';
+        var davalilar = [];
+        var davaliRows = form.querySelectorAll('[data-dava-row][data-row="' + i + '"]');
+        for (var k = 0; k < davaliRows.length && davalilar.length < Core.LIMITS.MAX_DAVALILAR; k += 1) {
+          var wrap = davaliRows[k];
+          var adEl = wrap.querySelector('[data-dava-ad]');
+          var tEl = wrap.querySelector('[data-dava-date]');
+          var ad = adEl ? String(adEl.value || '').trim().slice(0, Core.LIMITS.MAX_TEXT) : '';
+          var dtVal = tEl ? tEl.value : '';
+          if (!Core.isValidISO(dtVal)) dtVal = '';
+          davalilar.push({ ad: ad, t: dtVal });
+        }
+        var latest = Core.latestDavaTeblig({ davalilar: davalilar });
+        row.adimlar[0] = {
+          t: latest,
+          d: davaStatus === 'tamam' ? 'tamam' : 'bekliyor',
+          davaci: davaciVal,
+          davalilar: davalilar
+        };
+      }
+      for (var j = 1; j < Core.STEPS.length; j += 1) {
+        var prevStep = row.adimlar[j] || { t: '', d: 'bekliyor' };
+        var oldD = prevStep.d;
+        var oldT = Core.isValidISO(prevStep.t) ? prevStep.t : '';
         var sel = form.querySelector('[data-step-status="' + j + '"][data-row="' + i + '"]');
         var dt = form.querySelector('[data-step-date="' + j + '"][data-row="' + i + '"]');
-        var d = sel ? sel.value : row.adimlar[j].d;
-        var t = dt ? dt.value : row.adimlar[j].t;
-        if (d === 'yok') t = '';
+        var d = Core.normalizeStepStatus(sel ? sel.value : oldD) || 'bekliyor';
+        var t = '';
+        if (d === 'tamam') {
+          var inputVal = dt ? dt.value : '';
+          if (Core.isValidISO(inputVal)) t = inputVal;
+          else if (oldD === 'tamam' && Core.isValidISO(oldT)) t = oldT;
+        } else if (d === 'bekliyor') {
+          t = oldD === 'bekliyor' ? oldT : '';
+        }
         row.adimlar[j] = { d: d, t: t };
       }
     });
@@ -1150,28 +1364,62 @@
     var form = document.getElementById('editForm');
     if (!form) return;
     var row = e.rows[rowIdx];
-    var normalized = Core.normalizeSteps(row.adimlar);
-    row.adimlar = normalized;
     var today = Core.todayISO();
     var legal = Core.legalOptions(e);
     var simple = e.usul === 'basit';
-    var stopped = false;
-    for (var j = 0; j < 3; j += 1) {
-      var st = row.adimlar[j];
-      var blocked = stopped || (simple && j > 0);
-      var sel = form.querySelector('[data-step-status="' + j + '"][data-row="' + rowIdx + '"]');
-      var dt = form.querySelector('[data-step-date="' + j + '"][data-row="' + rowIdx + '"]');
-      var hint = form.querySelector('[data-due="' + rowIdx + '-' + j + '"]');
+    var davaSt = row.adimlar[0] || { t: '', d: 'yok', davaci: '', davalilar: [] };
+    var davaYok = davaSt.d === 'yok';
+    if (davaYok) row.adimlar[0] = { t: '', d: 'yok', davaci: '', davalilar: [] };
+    var stopped = davaYok;
+    for (var j = 1; j < Core.STEPS.length; j += 1) {
+      if (stopped) row.adimlar[j] = { t: '', d: 'yok' };
+      if (row.adimlar[j].d === 'yok') stopped = true;
+    }
+    var davaSel = form.querySelector('[data-step-status="0"][data-row="' + rowIdx + '"]');
+    if (davaSel) {
+      davaSel.value = row.adimlar[0].d;
+      davaSel.disabled = false;
+    }
+    var davaciEl = form.querySelector('[data-dava-davaci][data-row="' + rowIdx + '"]');
+    if (davaciEl) {
+      davaciEl.value = row.adimlar[0].davaci || '';
+      davaciEl.disabled = davaYok;
+    }
+    var davaliInputs = form.querySelectorAll('[data-dava-ad][data-row="' + rowIdx + '"], [data-dava-date][data-row="' + rowIdx + '"]');
+    for (var q = 0; q < davaliInputs.length; q += 1) {
+      var inp = davaliInputs[q];
+      var idx = Number(inp.getAttribute('data-idx'));
+      var entry = (row.adimlar[0].davalilar || [])[idx] || { ad: '', t: '' };
+      inp.value = inp.hasAttribute('data-dava-ad') ? (entry.ad || '') : (entry.t || '');
+      inp.disabled = davaYok;
+    }
+    var addBtn = form.querySelector('[data-act="add-davali"][data-row="' + rowIdx + '"]');
+    if (addBtn) addBtn.disabled = davaYok || (row.adimlar[0].davalilar || []).length >= Core.LIMITS.MAX_DAVALILAR;
+    var removeBtns = form.querySelectorAll('[data-act="remove-davali"][data-row="' + rowIdx + '"]');
+    for (var r = 0; r < removeBtns.length; r += 1) removeBtns[r].disabled = davaYok;
+    var davaHint = form.querySelector('[data-due="' + rowIdx + '-0"]');
+    if (davaHint) {
+      var h0 = stepHint(row, 0, today, legal);
+      davaHint.className = 'step-due' + (h0.cls ? ' ' + h0.cls : '');
+      davaHint.textContent = h0.text;
+    }
+    stopped = davaYok;
+    for (var j2 = 1; j2 < Core.STEPS.length; j2 += 1) {
+      var st = row.adimlar[j2];
+      var blocked = stopped || (simple && j2 > 1);
+      var sel = form.querySelector('[data-step-status="' + j2 + '"][data-row="' + rowIdx + '"]');
+      var dt = form.querySelector('[data-step-date="' + j2 + '"][data-row="' + rowIdx + '"]');
+      var hint = form.querySelector('[data-due="' + rowIdx + '-' + j2 + '"]');
       if (sel) {
         sel.value = st.d;
         sel.disabled = blocked;
       }
       if (dt) {
-        dt.value = st.t || '';
-        dt.disabled = blocked || st.d === 'yok';
+        dt.value = st.d === 'bekliyor' ? '' : (st.t || '');
+        dt.disabled = blocked || st.d === 'yok' || st.d === 'bekliyor';
       }
       if (hint) {
-        var h = stepHint(st, today, legal);
+        var h = stepHint(row, j2, today, legal);
         hint.className = 'step-due' + (h.cls ? ' ' + h.cls : '');
         hint.textContent = h.text;
       }
@@ -1181,12 +1429,46 @@
 
   function refreshRowHint(rowIdx, j) {
     var e = state.edit;
-    if (!e || !e.rows[rowIdx] || !e.rows[rowIdx].adimlar[j]) return;
+    if (!e || !e.rows[rowIdx]) return;
     var hint = document.querySelector('[data-due="' + rowIdx + '-' + j + '"]');
     if (!hint) return;
-    var h = stepHint(e.rows[rowIdx].adimlar[j], Core.todayISO(), Core.legalOptions(e));
+    var h = stepHint(e.rows[rowIdx], j, Core.todayISO(), Core.legalOptions(e));
     hint.className = 'step-due' + (h.cls ? ' ' + h.cls : '');
     hint.textContent = h.text;
+  }
+
+  function refreshRowHints(rowIdx) {
+    for (var j = 0; j < Core.STEPS.length; j += 1) refreshRowHint(rowIdx, j);
+  }
+
+  function addDavaRow(rowIdx) {
+    pullEditForm();
+    var e = state.edit;
+    if (!e || !e.rows[rowIdx]) return;
+    var st = e.rows[rowIdx].adimlar[0];
+    if (!st || st.d === 'yok') return;
+    if (!Array.isArray(st.davalilar)) st.davalilar = [];
+    if (st.davalilar.length >= Core.LIMITS.MAX_DAVALILAR) {
+      toast('En fazla ' + Core.LIMITS.MAX_DAVALILAR + ' davalı eklenebilir.', 'warn');
+      return;
+    }
+    st.davalilar.push({ ad: '', t: '' });
+    state.editErrors = [];
+    var newIdx = st.davalilar.length - 1;
+    rerenderEditKeepScroll('[data-dava-ad][data-row="' + rowIdx + '"][data-idx="' + newIdx + '"]');
+  }
+
+  function removeDavaRow(rowIdx, idx) {
+    pullEditForm();
+    var e = state.edit;
+    if (!e || !e.rows[rowIdx]) return;
+    var st = e.rows[rowIdx].adimlar[0];
+    if (!st || st.d === 'yok' || !Array.isArray(st.davalilar)) return;
+    if (!(idx >= 0) || idx >= st.davalilar.length) return;
+    st.davalilar.splice(idx, 1);
+    st.t = Core.latestDavaTeblig({ davalilar: st.davalilar });
+    state.editErrors = [];
+    rerenderEditKeepScroll('[data-act="add-davali"][data-row="' + rowIdx + '"]');
   }
 
   function rerenderEditKeepScroll(focusSelector) {
@@ -2010,7 +2292,7 @@
     var body = '<div class="modal-body">' +
       '<div class="section">' +
         '<div class="section-title">Dosyaları dışa aktar</div>' +
-        '<div class="section-text">' + cases.length + ' dosya (26 sütun) seçtiğiniz biçimde indirilir; aynı dosyaları daha sonra içe aktarabilirsiniz.</div>' +
+        '<div class="section-text">' + cases.length + ' dosya (' + Import.EXPORT_HEADERS.length + ' sütun) seçtiğiniz biçimde indirilir; aynı dosyaları daha sonra içe aktarabilirsiniz.</div>' +
         '<div class="export-grid">' +
           '<button type="button" class="export-card" data-act="export-xlsx">' +
             '<span class="export-icon xlsx">' + ICONS.download + '</span>' +
@@ -2177,7 +2459,7 @@
       '</div>' +
       '<div class="section">' +
         '<div class="section-title">Hakkında</div>' +
-        '<div class="meta-line">Dilekçeler Teatisi – Takip Paneli · sürüm 1.3.0<br>Yazar: <a href="https://github.com/hasmetdurak" target="_blank" rel="noopener noreferrer">hasmetdurak</a></div>' +
+        '<div class="meta-line">Dilekçeler Teatisi – Takip Paneli · sürüm 2.0.0<br>Yazar: <a href="https://github.com/hasmetdurak" target="_blank" rel="noopener noreferrer">hasmetdurak</a></div>' +
       '</div>' +
     '</div>';
     return modalShell({
@@ -2207,6 +2489,11 @@
     var dayEl = t.closest('[data-day]');
     if (dayEl) {
       selectDay(dayEl.getAttribute('data-day'));
+      return;
+    }
+    var notesEl = t.closest('[data-act="open-notes"]');
+    if (notesEl) {
+      openNotes(notesEl.getAttribute('data-id'));
       return;
     }
     var openEl = t.closest('[data-open]');
@@ -2302,6 +2589,18 @@
         break;
       case 'add-birlesen':
         addEditRow('birlesen');
+        break;
+      case 'add-davali':
+        addDavaRow(Number(actEl.getAttribute('data-row')));
+        break;
+      case 'remove-davali':
+        removeDavaRow(Number(actEl.getAttribute('data-row')), Number(actEl.getAttribute('data-idx')));
+        break;
+      case 'delete-note':
+        deleteNote(actEl.getAttribute('data-note-id'));
+        break;
+      case 'open-notes':
+        openNotes(actEl.getAttribute('data-id'));
         break;
       case 'remove-row':
         removeEditRow(Number(actEl.getAttribute('data-row')));
@@ -2463,6 +2762,11 @@
       pullEditForm();
       return;
     }
+    if (t.hasAttribute('data-dava-davaci') || t.hasAttribute('data-dava-ad') || t.hasAttribute('data-dava-date')) {
+      pullEditForm();
+      refreshRowHints(Number(t.getAttribute('data-row')));
+      return;
+    }
     if (t.hasAttribute('data-step-status')) {
       pullEditForm();
       applyStepsToRowDom(Number(t.getAttribute('data-row')));
@@ -2470,7 +2774,7 @@
     }
     if (t.hasAttribute('data-step-date')) {
       pullEditForm();
-      refreshRowHint(Number(t.getAttribute('data-row')), Number(t.getAttribute('data-step-date')));
+      refreshRowHints(Number(t.getAttribute('data-row')));
       return;
     }
   }
@@ -2479,6 +2783,11 @@
     if (ev.target && ev.target.id === 'subForm') {
       ev.preventDefault();
       saveSubModal();
+      return;
+    }
+    if (ev.target && ev.target.id === 'noteForm') {
+      ev.preventDefault();
+      addNote();
       return;
     }
     if (ev.target && ev.target.id === 'editForm') {
@@ -2603,7 +2912,8 @@
     state: state,
     setView: setView,
     openEdit: openEdit,
-    openNewCase: openNewCase
+    openNewCase: openNewCase,
+    openNotes: openNotes
   };
   global.TeatiApp = api;
 })(typeof window !== 'undefined' ? window : globalThis);

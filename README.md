@@ -9,8 +9,9 @@ Mahkeme kalemleri ve hukuk büroları için dilekçe teatisi, cevap süreleri ve
 
 - **Takip görünümleri:** Tüm dosyalar, Devam edenler, Yaklaşanlar, Bitenler, Bekletici meseleler, Yurtdışındakiler ve Tarihi geçenler.
 - **Dosya yönetimi:** Yeni dosya ekleme, satıra tıklayarak düzenleme, doğrulama ve iki adımlı silme. Tabloda dosyaların solundaki onay kutusuyla tek veya çok dosya seçme; seçim çubuğundan “Seçileni sil” / “Tümünü sil” ile onaylı toplu silme.
-- **Teati adımları:** Asıl, karşı ve birleşen dosyalar için cevap dilekçesi, cevaba cevap ve ikinci cevap tebliğ tarihleri; tebliğ tarihine göre süre sonu hesabı.
+- **Teati adımları:** Asıl, karşı ve birleşen dosyalar için dava dilekçesi, cevap dilekçesi, cevaba cevap ve ikinci cevap tebliğ durumları; tebliğ tarihine göre süre sonu hesabı. Dava dilekçesi adımında davacı tebliğ tarihi yalnızca kayıt amacıyla tutulur; en fazla 5 davalı için ayrı ad ve tebliğ tarihi girilebilir, cevap süresi davalıların en son tebliğ tarihinden işler.
 - **HMK süre motoru:** 14 günlük cevap süresi; hafta sonu ve resmî tatil uzaması; adli tatilde (20 Temmuz–31 Ağustos) sürenin 7 Eylül’e uzaması; arefe günü (13:00’ten sonra tatil) uyarısı; basit yargılamada 2. ve 3. adımların kilitlenmesi.
+- **Dosya notları:** İkinci cevap ile ön inceleme arasındaki Notlar düğmesiyle tarih/saatli çoklu not ekleme ve silme. Notlar dosyanın tüm alt satırlarında ortaktır; yalnızca uygulama verisinde ve JSON yedeğinde saklanır, CSV/Excel’e aktarılmaz.
 - **Dava türü ve usul:** Dosya başına dava türü, yargılama usulü (yazılı/basit) ve adli tatil uygulanıp uygulanmayacağı; dava türü seçimine göre otomatik öneri.
 - **Ön inceleme takibi:** Ön inceleme tarihi ve durumu; yaklaşan, planlanan ve tarihi geçen dosyaların otomatik ayrılması.
 - **Bekletici mesele (HMK m.165):** Dosyaya bekletici mesele mahkemesi, esas numarası ve son sorma tarihi eklenebilir. Son sorma tarihinden sonraki ilk ayın 1’inden itibaren her ay akıbet sorma hatırlatması gösterilir; “Soruldu” işaretlenince tarih bugüne çekilir.
@@ -18,7 +19,7 @@ Mahkeme kalemleri ve hukuk büroları için dilekçe teatisi, cevap süreleri ve
 - **Bildirimler:** Sabah açılışta bugün ön incelemesi yapılacak dosyaların bildirimi; 17:00 sonrası ön incelemesi geçen ve “Yapıldı” işaretlenmemiş dosyalar için kalıcı kritik uyarı kartı ve masaüstü bildirimi; bekletici meseleler için aylık, yurtdışı tebligatlar için 3 aylık akıbet hatırlatması. Bildirim izni ve test düğmeleri Ayarlar’dadır.
 - **Takvim:** Görünüm ve İşlemler gibi üst düzey menü bölümü; ay bazında ön inceleme yoğunluğu ve güne tıklayınca o günün dosyalarını listeleme.
 - **Arama:** Esas no, taraflar, konu, bekletici mahkeme/esas ve yurtdışı ülke/konsolosluk alanlarında anlık arama.
-- **İçe aktarma:** Excel (.xlsx/.xls) ve CSV dosyalarından şablon eşleme, önizleme, sayfa seçimi; mevcut dosyaları atla veya güncelle. UYAP çok satırlı rapor biçimi otomatik tanınır. 26 sütunlu yeni biçimde bekletici mesele ve yurtdışı tebligat alanları da aktarılır; eski 17 sütunlu dosyalar mevcut bu alanları silmez.
+- **İçe aktarma:** Excel (.xlsx/.xls) ve CSV dosyalarından şablon eşleme, önizleme, sayfa seçimi; mevcut dosyaları atla veya güncelle. UYAP çok satırlı rapor biçimi otomatik tanınır. 38 sütunlu yeni biçimde dava dilekçesi davalı tebliğleri, bekletici mesele ve yurtdışı tebligat alanları da aktarılır; dava sütunları içermeyen eski 17/26 sütunlu dosyalar mevcut bekletici/yurtdışı bilgilerini silmez.
 - **Dışa aktarma ve yedek:** Excel, CSV ve JSON yedeği indirme; JSON yedeğinden geri yükleme; örnek verileri sıfırlama. Düzenli yedek alınmadıysa JSON yedeği hatırlatıcı bandı gösterilir.
 - **Ayarlar:** Mahkeme kalemi / hukuk bürosu modu, kurum ve kullanıcı bilgileri, Sistem / Açık / Koyu tema, masaüstü bildirim izni ve testi.
 - **Arayüz:** Sabit tablo başlığı, masaüstünde üst menüde Takvim kısayolu, mobil uyumlu menü ve alt gezinme çubuğu, yazdırma desteği.
@@ -70,13 +71,19 @@ Tarayıcı verilerini temizlemek kayıtlı dosyaları ve bildirim/yedek hatırla
 
 1. İlk açılışta 100 örnek dosya yüklenir. Kendi verilerinizle başlamak için **Ayarlar → Veriler** bölümünden örnek verileri sıfırlayabilir veya kendi dosyalarınızı içe aktarabilirsiniz.
 2. **Yeni dosya** ile kayıt ekleyin; tablodaki bir satıra tıklayarak düzenleyin. Dosya formunda dava türünü seçtiğinizde yargılama usulü ve adli tatil alanları önerilen değerlerle güncellenir; basit yargılamada 2. ve 3. adımlar kilitlenir.
-3. Bir dosyadaki teati adımlarını (Asıl, karşı, birleşen) modal içinde yönetin. Adım durumları ve tebliğ tarihleri süre sonu, arefe ve ön inceleme uyarılarını besler.
+3. Bir dosyadaki teati adımlarını (Asıl, karşı, birleşen) modal içinde yönetin: Dava dilekçesi için davacı ve davalı tebliğlerini, ardından cevap, cevaba cevap ve ikinci cevap adımlarını girin. Adım durumları ve tebliğ tarihleri süre sonu, arefe ve ön inceleme uyarılarını besler. Tablodaki **Notlar** düğmesiyle dosyaya tarih/saatli notlar ekleyin veya silin.
 4. Düzenleme modalında **Bekletici mesele (HMK m.165)** veya **Yurtdışı tebligat** kutusunu işaretleyin; açılan alt pencerede mahkeme/esas veya ülke/konsolosluk ve tarih bilgilerini girin. Sol menüdeki **Bekletici meseleler** ve **Yurtdışındakiler** bölümleri ilgili dosyaları listeler.
 5. **İçe aktar** ekranından Excel/CSV şablonunu indirip doldurun veya UYAP raporunu doğrudan yükleyin; dosyayı önizleyip içe aktarın.
 6. **Dışa aktar / yedek** ekranından Excel, CSV veya JSON yedeği indirin.
 7. **Ayarlar** ekranından kullanım modunu, kurum bilgilerinizi, temayı ve masaüstü bildirim iznini yönetin. Bildirimler için tarayıcı izni gerekir; izin verildiyse sabah ön inceleme listesi, 17:00 sonrası kritik dosyalar ve akıbet sorma hatırlatmaları masaüstü bildirimi olarak da gösterilir.
 
 `Esc` tuşu açık olan alt pencereyi veya modalı kapatır.
+
+## Dava Dilekçesi ve Notlar Kuralları
+
+- **Dava dilekçesi:** Davacı tebliğ tarihi yalnızca kayıt amacıyla tutulur ve cevap süresini başlatmaz. Davalılar için ad (opsiyonel) ve tebliğ tarihi girilebilir; en fazla 5 davalı kaydı bulunur. Satır genelindeki Dava tebliğ tarihi, davalıların en son geçerli tebliğ tarihidir. Hiçbir davalı tebliğ tarihi yoksa Dava adımından cevap süresi hesaplanmaz.
+- **Durumlar:** Dava adımı `Tamamlandı` için tebliğ tarihi zorunlu değildir; ancak cevap ve sonraki adımlar `Tamamlandı` ise tebliğ tarihi gerekir. Dava adımı `Yok` seçiliyse davacı, davalı ve tebliğ bilgisi tutulmaz. Bir adım `Yok` ise sonraki adımlar da `Yok` olmalıdır.
+- **Notlar:** Dosya başına en fazla 100 not, not başına en fazla 1000 karakter saklanır. Notlar alt satırlarda ortaktır; CSV ve Excel dışa aktarımında yer almaz, JSON yedeğiyle korunur.
 
 ## Bekletici Mesele ve Yurtdışı Tebligat Kuralları
 
@@ -92,7 +99,7 @@ Tarayıcı verilerini temizlemek kayıtlı dosyaları ve bildirim/yedek hatırla
 
 İçe aktarma ekranındaki **Şablon indir** düğmeleriyle CSV veya Excel şablonu indirebilirsiniz. Zorunlu alanlar: yıl, esas numarası ve temel dosya bilgileri. Karşı ve birleşen dosyalar için ek satırlar aynı dosya altında birleştirilir. Başlık eşleme büyük/küçük harf ve Türkçe karakter farklarını tolere eder.
 
-Dışa aktarma ve şablon biçimi 26 sütundur: mevcut 17 sütuna ek olarak `Bekletici Mesele`, `Bekletici Mahkeme`, `Bekletici Esas`, `Bekletici Son Soru`, `Yurtdışı Tebligat`, `Yurtdışı Ülke`, `Yurtdışı Konsolosluk`, `Yurtdışı Başlangıç` ve `Yurtdışı Son Soru` sütunları bulunur. Bayraklar `evet`/`hayır`, tarihler `gg.aa.yyyy` biçimindedir. Bu sütunları içermeyen eski 17 sütunlu dosyalar içe aktarıldığında mevcut dosyalardaki bekletici mesele ve yurtdışı tebligat bilgileri korunur.
+Dışa aktarma ve şablon biçimi 38 sütundur: temel bilgiler (5) + dava dilekçesi (12: `Dava Durumu`, `Dava Davacı Tebliğ` ve 1–5 numaralı davalılar için `Ad`/`Tebliğ` çiftleri) + cevap adımları (6) + ön inceleme/dosya alanları (6) + bekletici mesele (4) + yurtdışı tebligat (5). `Notlar` sütunu yoktur. Bayraklar `evet`/`hayır`, tarihler `gg.aa.yyyy` biçimindedir. Dava sütunlarını içermeyen eski 17 veya 26 sütunlu dosyalar içe aktarıldığında eski üç adımlı veri Dava + cevap adımlarına dönüştürülür; mevcut dosyalardaki bekletici mesele ve yurtdışı tebligat bilgileri korunur.
 
 ### UYAP raporu
 
@@ -100,8 +107,8 @@ UYAP’tan alınan çok satırlı dosya listesi doğrudan yüklenebilir. İlk sa
 
 - `Dava Türü` sütunu dava türü sözlüğüyle eşleştirilir.
 - `DAVACI`, `DAVALI`, `DAVACI-KARŞI DAVALI`, `DAVALI-KARŞI DAVACI`, `TALEP EDEN` ve `VELİ` sıfatları ilgili taraf alanlarına yazılır; davalı bilgisi yoksa alan `Hasımsız` olarak doldurulur.
-- `Dava Dilekçesi`, `Cevap Dilekçesi`, `Cevaba Cevap`, `2. Cevap`, `Delil Dilekçesi`, `Beyan Dilekçesi` ve `Karşı Dava Dilekçesi` kayıt/tebliğ tarihleri adım durumlarına ve süre hesabına aktarılır.
-- Karşı dava ve birleşen dosya satırları otomatik oluşturulur; `Anlaşmalı` veya `Hasımsız` dosyalarda adımlar `Yok` olarak işaretlenir.
+- `Dava Dilekçesi` kaydı, davacı ve davalı tarafların ayrı kayıt/tebliğ tarihleriyle Dava dilekçesi adımına aktarılır; cevap süresi davalıların en son tebliğ tarihinden hesaplanır. `Cevap Dilekçesi`, `Cevaba Cevap`, `2. Cevap`, `Delil Dilekçesi`, `Beyan Dilekçesi` ve `Karşı Dava Dilekçesi` kayıt/tebliğ tarihleri ilgili adım durumlarına ve süre hesabına aktarılır.
+- Karşı dava ve birleşen dosya satırları otomatik oluşturulur; `Anlaşmalı` veya `Hasımsız` dosyalarda dört adım da `Yok` olarak işaretlenir.
 
 ## Testler
 
@@ -109,7 +116,7 @@ UYAP’tan alınan çok satırlı dosya listesi doğrudan yüklenebilir. İlk sa
 npm test
 ```
 
-`tests/run.js` bağımlılıksız olarak şunları doğrular: örnek veri dağılımı, şablon CSV ayrıştırma, atla/güncelle mantığı ve UYAP çok satırlı rapor aktarımı, depolama/yedekleme/bildirim hatırlatıcı durumu, HMK adli tatil–arefe–basit usul süre hesabı, dava türü sözlüğü ve bildirim listeleri, bekletici mesele ve yurtdışı tebligat kuralları/filtreleri/26 sütunlu aktarımı ve eski biçimle alanların korunması, CSV dışa→içe aktarma turu, XLSX yazma/okuma, arayüz yardımcıları, uygulama modülünün yüklenmesi, dosya referansları ve yerel sunucu davranışları.
+`tests/run.js` bağımlılıksız olarak şunları doğrular: örnek veri dağılımı, şablon CSV ayrıştırma, atla/güncelle mantığı ve UYAP çok satırlı rapor aktarımı, depolama/yedekleme/bildirim hatırlatıcı durumu, HMK adli tatil–arefe–basit usul süre hesabı, dava türü sözlüğü ve bildirim listeleri, bekletici mesele ve yurtdışı tebligat kuralları/filtreleri/38 sütunlu aktarımı, Dava dilekçesi çoklu davalı ve süre kuralları, notların JSON yedeğinde korunup CSV/Excel’e aktarılmaması, eski 17 sütunlu biçimle alanların korunması, CSV dışa→içe aktarma turu, XLSX yazma/okuma, arayüz yardımcıları, uygulama modülünün yüklenmesi, dosya referansları ve yerel sunucu davranışları.
 
 ## Proje Yapısı
 
@@ -122,7 +129,7 @@ teati/
 ├─ css/
 │  └─ app.css          Tüm arayüz stilleri (tema, mobil, yazdırma)
 ├─ js/
-│  ├─ core.js          HMK süre motoru, dava türü sözlüğü, bekletici/yurtdışı kuralları ve alanlar
+│  ├─ core.js          HMK süre motoru, dava adımları/notlar, dava türü sözlüğü, bekletici/yurtdışı kuralları ve alanlar
 │  ├─ mock.js          Örnek veri üretimi
 │  ├─ store.js         localStorage, ayarlar, yedek ve bildirim hatırlatıcı yönetimi
 │  ├─ import.js        Excel/CSV ve UYAP içe/dışa aktarma, başlık eşleme

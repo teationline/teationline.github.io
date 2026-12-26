@@ -1,8 +1,9 @@
 (function (global) {
   'use strict';
 
-  var STEPS = ['Cevap dilekçesi', 'Cevaba cevap', 'İkinci cevap'];
+  var STEPS = ['Dava dilekçesi', 'Cevap dilekçesi', 'Cevaba cevap', 'İkinci cevap'];
   var STEP_DEFS = [
+    { key: 'dava', label: 'Dava dilekçesi', short: 'Dava' },
     { key: 'cevap', label: 'Cevap dilekçesi', short: 'Cevap' },
     { key: 'cevaba', label: 'Cevaba cevap', short: 'Cevaba cevap' },
     { key: 'ikinci', label: 'İkinci cevap', short: 'İkinci cevap' }
@@ -25,7 +26,10 @@
     MAX_BEKLETICI_MAHKEME: 200,
     MAX_BEKLETICI_ESAS: 80,
     MAX_YURTDISI_ULKE: 120,
-    MAX_YURTDISI_KONSOLOSLUK: 200
+    MAX_YURTDISI_KONSOLOSLUK: 200,
+    MAX_DAVALILAR: 5,
+    MAX_NOTE_TEXT: 1000,
+    MAX_NOTES_PER_CASE: 100
   };
   var RESERVED_ID_SET = Object.create(null);
   ['__proto__', 'prototype', 'constructor', 'tostring', 'valueof', 'hasownproperty',
@@ -295,6 +299,31 @@
     return dueDate(step, options) < (todayIso || todayISO());
   }
 
+  function stepDueDate(row, index, options) {
+    var steps = row && Array.isArray(row.adimlar) ? row.adimlar : [];
+    var step = steps[index];
+    if (!step || step.d === 'yok') return '';
+    var opts = options && typeof options === 'object' ? options : {};
+    if (index === 0 || step.d === 'tamam') {
+      return isValidISO(step.t) ? addLegalDays(step.t, RESPONSE_DAYS, opts) : '';
+    }
+    var prev = steps[index - 1];
+    if (prev && prev.d !== 'yok' && isValidISO(prev.t)) {
+      return addLegalDays(prev.t, RESPONSE_DAYS, opts);
+    }
+    if (isValidISO(step.t)) return addLegalDays(step.t, RESPONSE_DAYS, opts);
+    return '';
+  }
+
+  function isRowStepLate(row, index, todayIso, options) {
+    var steps = row && Array.isArray(row.adimlar) ? row.adimlar : [];
+    var step = steps[index];
+    if (!step || step.d !== 'bekliyor') return false;
+    var due = stepDueDate(row, index, options);
+    if (!due) return false;
+    return due < (todayIso || todayISO());
+  }
+
   function normalizeStepStatus(value) {
     if (value == null) return '';
     var s = String(value).trim().slice(0, 64).toLocaleLowerCase('tr');
@@ -305,20 +334,58 @@
     return '';
   }
 
+  function latestDavaTeblig(step) {
+    if (!step || !Array.isArray(step.davalilar)) return '';
+    var latest = '';
+    step.davalilar.forEach(function (entry) {
+      if (entry && isValidISO(entry.t) && (!latest || entry.t > latest)) latest = entry.t;
+    });
+    return latest;
+  }
+
+  function normalizeDavalilar(input) {
+    var arr = Array.isArray(input) ? input : [];
+    var out = [];
+    for (var i = 0; i < arr.length && out.length < LIMITS.MAX_DAVALILAR; i += 1) {
+      var src = arr[i];
+      if (!src || typeof src !== 'object') continue;
+      var ad = clipText(src.ad, LIMITS.MAX_TEXT);
+      var t = isValidISO(src.t) ? src.t : '';
+      if (!ad && !t) continue;
+      out.push({ ad: ad, t: t });
+    }
+    return out;
+  }
+
+  function blankDavaStep(d) {
+    return { t: '', d: d || 'bekliyor', davaci: '', davalilar: [] };
+  }
+
+  function normalizeDavaStep(src, status) {
+    var d = status || normalizeStepStatus(src && src.d) || 'bekliyor';
+    var davaci = src && isValidISO(src.davaci) ? src.davaci : '';
+    var davalilar = normalizeDavalilar(src && src.davalilar);
+    var legacyT = src && isValidISO(src.t) ? src.t : '';
+    if (!davalilar.length && legacyT) davalilar.push({ ad: '', t: legacyT });
+    if (d === 'yok') return blankDavaStep('yok');
+    var t = latestDavaTeblig({ davalilar: davalilar });
+    return { t: t, d: d, davaci: davaci, davalilar: davalilar };
+  }
+
   function blankSteps() {
-    return STEP_DEFS.map(function () {
-      return { t: '', d: 'bekliyor' };
+    return STEP_DEFS.map(function (_, i) {
+      return i === 0 ? blankDavaStep('bekliyor') : { t: '', d: 'bekliyor' };
     });
   }
 
-  function normalizeSteps(input) {
+  function migrateLegacySteps(input) {
     var arr = Array.isArray(input) ? input : [];
-    var out = [];
+    var old = [];
     var stopped = false;
     for (var i = 0; i < 3; i += 1) {
       var src = i < arr.length ? arr[i] : null;
       if (!src) {
-        out.push({ t: '', d: 'yok' });
+        old.push({ t: '', d: 'yok' });
         stopped = true;
         continue;
       }
@@ -335,7 +402,89 @@
         t = '';
         stopped = true;
       }
-      out.push({ t: t, d: d });
+      old.push({ t: t, d: d });
+    }
+    var out;
+    if (old[0].d === 'yok') {
+      out = [
+        blankDavaStep('yok'),
+        { t: '', d: 'yok' },
+        { t: '', d: 'yok' },
+        { t: '', d: 'yok' }
+      ];
+    } else if (old[0].d === 'tamam') {
+      out = [
+        blankDavaStep('tamam'),
+        { t: old[0].t, d: 'tamam' },
+        { t: old[1].t, d: old[1].d },
+        { t: old[2].t, d: old[2].d }
+      ];
+    } else if (old[0].t) {
+      out = [
+        { t: old[0].t, d: 'tamam', davaci: '', davalilar: [{ ad: '', t: old[0].t }] },
+        { t: '', d: 'bekliyor' },
+        { t: old[1].t, d: old[1].d },
+        { t: old[2].t, d: old[2].d }
+      ];
+    } else {
+      out = [
+        blankDavaStep('bekliyor'),
+        { t: '', d: 'bekliyor' },
+        { t: old[1].t, d: old[1].d },
+        { t: old[2].t, d: old[2].d }
+      ];
+    }
+    var stop = false;
+    for (var j = 0; j < 4; j += 1) {
+      var st = out[j];
+      if (stop || st.d === 'yok') {
+        st.t = '';
+        st.d = 'yok';
+        if (j === 0) {
+          st.davaci = '';
+          st.davalilar = [];
+        }
+        stop = true;
+        continue;
+      }
+      if (j === 0) {
+        st.davaci = isValidISO(st.davaci) ? st.davaci : '';
+        st.davalilar = normalizeDavalilar(st.davalilar);
+        st.t = latestDavaTeblig(st);
+      }
+    }
+    return out;
+  }
+
+  function normalizeSteps(input) {
+    var arr = Array.isArray(input) ? input : [];
+    if (arr.length <= 3) return migrateLegacySteps(arr);
+    var out = [];
+    var stopped = false;
+    for (var i = 0; i < 4; i += 1) {
+      var src = i < arr.length ? arr[i] : null;
+      if (!src) {
+        out.push(i === 0 ? blankDavaStep('yok') : { t: '', d: 'yok' });
+        stopped = true;
+        continue;
+      }
+      if (typeof src === 'string') src = { d: src };
+      if (typeof src !== 'object') src = {};
+      var d = normalizeStepStatus(src.d);
+      if (!d) d = i < arr.length ? 'bekliyor' : 'yok';
+      if (stopped) d = 'yok';
+      if (i === 0) {
+        var st0 = normalizeDavaStep(src, d);
+        if (d === 'yok') stopped = true;
+        out.push(st0);
+      } else {
+        var t = isValidISO(src.t) ? src.t : '';
+        if (d === 'yok') {
+          t = '';
+          stopped = true;
+        }
+        out.push({ t: t, d: d });
+      }
     }
     return out;
   }
@@ -414,6 +563,26 @@
     };
   }
 
+  function normalizeNotes(input) {
+    var arr = Array.isArray(input) ? input : [];
+    var out = [];
+    var seen = Object.create(null);
+    for (var i = 0; i < arr.length && out.length < LIMITS.MAX_NOTES_PER_CASE; i += 1) {
+      var src = arr[i];
+      if (!src || typeof src !== 'object') continue;
+      var text = clipText(src.text, LIMITS.MAX_NOTE_TEXT);
+      if (!text) continue;
+      var id = cleanId(src.id) || newId('n');
+      while (seen[id]) id = newId('n');
+      var createdAt = typeof src.createdAt === 'string' && src.createdAt.trim()
+        ? src.createdAt.trim().slice(0, 64)
+        : new Date().toISOString();
+      seen[id] = true;
+      out.push({ id: id, text: text, createdAt: createdAt });
+    }
+    return out;
+  }
+
   function normalizeCase(c, fallbackId) {
     if (!c || typeof c !== 'object') c = {};
     var onInc = isValidISO(c.onInc) ? c.onInc : '';
@@ -462,6 +631,7 @@
       yurtdisiKonsolosluk: yurtdisi ? clipText(c.yurtdisiKonsolosluk, LIMITS.MAX_YURTDISI_KONSOLOSLUK) : '',
       yurtdisiBaslangic: yurtdisi && isValidISO(c.yurtdisiBaslangic) ? c.yurtdisiBaslangic : '',
       yurtdisiSonSoru: yurtdisi && isValidISO(c.yurtdisiSonSoru) ? c.yurtdisiSonSoru : '',
+      notlar: normalizeNotes(c.notlar),
       rows: normalizedRows
     };
     return applyUsulRules(out);
@@ -698,9 +868,9 @@
     if (usul === 'basit' && Array.isArray(c.rows)) {
       c.rows.forEach(function (row) {
         if (!row || typeof row !== 'object') return;
-        if (!Array.isArray(row.adimlar) || row.adimlar.length < 3) row.adimlar = normalizeSteps(row.adimlar);
-        row.adimlar[1] = { t: '', d: 'yok' };
+        if (!Array.isArray(row.adimlar) || row.adimlar.length < 4) row.adimlar = normalizeSteps(row.adimlar);
         row.adimlar[2] = { t: '', d: 'yok' };
+        row.adimlar[3] = { t: '', d: 'yok' };
       });
     }
     return c;
@@ -720,9 +890,19 @@
       c.yurtdisiUlke || '',
       c.yurtdisiKonsolosluk || ''
     ];
+    (c.notlar || []).forEach(function (n) {
+      if (n && n.text) parts.push(n.text);
+    });
     (c.rows || []).forEach(function (r) {
       if (!r || typeof r !== 'object') return;
       parts.push(r.tur || '', r.ad || '', r.davaci || '', r.davali || '');
+      var dava = Array.isArray(r.adimlar) ? r.adimlar[0] : null;
+      if (dava) {
+        parts.push(dava.davaci || '');
+        (dava.davalilar || []).forEach(function (d) {
+          if (d && d.ad) parts.push(d.ad);
+        });
+      }
     });
     return normSearch(parts.join(' '));
   }
@@ -802,6 +982,28 @@
     if (c.davaTuru != null && !hasOwn(DAVA_TURLERI, String(c.davaTuru))) errors.push('Dava türü geçersiz.');
     if (c.usul != null && c.usul !== 'yazili' && c.usul !== 'basit') errors.push('Yargılama usulü geçersiz.');
     if (c.adliTatil != null && typeof c.adliTatil !== 'boolean') errors.push('Adli tatil alanı geçersiz.');
+    if (c.notlar != null && !Array.isArray(c.notlar)) {
+      errors.push('Notlar alanı geçersiz.');
+    } else {
+      var notes = Array.isArray(c.notlar) ? c.notlar : [];
+      if (notes.length > LIMITS.MAX_NOTES_PER_CASE) {
+        errors.push('Bir dosyada en fazla ' + LIMITS.MAX_NOTES_PER_CASE + ' not olabilir.');
+      }
+      notes.forEach(function (note) {
+        if (!note || typeof note !== 'object') {
+          errors.push('Not kaydı geçersiz.');
+          return;
+        }
+        var noteText = asString(note.text);
+        if (!noteText) errors.push('Not metni boş olamaz.');
+        else if (noteText.length > LIMITS.MAX_NOTE_TEXT) {
+          errors.push('Not metni en fazla ' + LIMITS.MAX_NOTE_TEXT + ' karakter olabilir.');
+        }
+        if (note.createdAt != null && (typeof note.createdAt !== 'string' || note.createdAt.length > 64)) {
+          errors.push('Not tarihi geçersiz.');
+        }
+      });
+    }
     var rows = Array.isArray(c.rows) ? c.rows : [];
     if (!rows.length) {
       errors.push('En az bir dava satırı olmalı.');
@@ -846,7 +1048,7 @@
       }
       var steps = Array.isArray(r.adimlar) ? r.adimlar : [];
       var stopped = false;
-      for (var j = 0; j < 3; j += 1) {
+      for (var j = 0; j < 4; j += 1) {
         var st = steps[j] || {};
         var d = st.d;
         if (d !== 'bekliyor' && d !== 'tamam' && d !== 'yok') {
@@ -856,18 +1058,49 @@
         if (stopped && d !== 'yok') {
           errors.push(tur + ' – ' + STEPS[j] + ': önceki adım “Yok” ise bu adım da “Yok” olmalı.');
         }
-        if (c.usul === 'basit' && j > 0 && d !== 'yok') {
+        if (c.usul === 'basit' && j > 1 && d !== 'yok') {
           errors.push(tur + ' – ' + STEPS[j] + ': basit yargılamada bu adım uygulanmaz.');
         }
         if (d === 'yok') stopped = true;
         if (st.t && !isValidISO(st.t)) {
           errors.push(tur + ' – ' + STEPS[j] + ': tebliğ tarihi geçersiz.');
         }
-        if (d === 'tamam' && !isValidISO(st.t)) {
+        if (j > 0 && d === 'tamam' && !isValidISO(st.t)) {
           errors.push(tur + ' – ' + STEPS[j] + ': tamamlandı için tebliğ tarihi gerekli.');
         }
-        if (d === 'yok' && st.t) {
+        if (j > 0 && d === 'yok' && st.t) {
           errors.push(tur + ' – ' + STEPS[j] + ': “Yok” seçili adımda tarih olmamalı.');
+        }
+        if (j === 0) {
+          var davaciT = st.davaci;
+          if (davaciT && !isValidISO(davaciT)) {
+            errors.push(tur + ' – ' + STEPS[j] + ': davacı tebliğ tarihi geçersiz.');
+          }
+          if (st.davalilar != null && !Array.isArray(st.davalilar)) {
+            errors.push(tur + ' – ' + STEPS[j] + ': davalı listesi geçersiz.');
+          } else {
+            var davalilar = Array.isArray(st.davalilar) ? st.davalilar : [];
+            if (davalilar.length > LIMITS.MAX_DAVALILAR) {
+              errors.push(tur + ' – ' + STEPS[j] + ': en fazla ' + LIMITS.MAX_DAVALILAR + ' davalı eklenebilir.');
+            }
+            davalilar.forEach(function (entry) {
+              if (!entry || typeof entry !== 'object') {
+                errors.push(tur + ' – ' + STEPS[j] + ': davalı kaydı geçersiz.');
+                return;
+              }
+              if (asString(entry.ad).length > LIMITS.MAX_TEXT) {
+                errors.push(tur + ' – ' + STEPS[j] + ': davalı adı en fazla ' + LIMITS.MAX_TEXT + ' karakter olabilir.');
+              }
+              if (entry.t && !isValidISO(entry.t)) {
+                errors.push(tur + ' – ' + STEPS[j] + ': davalı tebliğ tarihi geçersiz.');
+              }
+            });
+          }
+          if (d === 'yok' && (st.t || davaciT || (Array.isArray(st.davalilar) && st.davalilar.some(function (entry) {
+            return entry && (asString(entry.ad) || entry.t);
+          })))) {
+            errors.push(tur + ' – ' + STEPS[j] + ': “Yok” seçili adımda tebliğ bilgisi olmamalı.');
+          }
         }
       }
     });
@@ -913,9 +1146,13 @@
     legalOptions: legalOptions,
     dueDate: dueDate,
     isStepLate: isStepLate,
+    stepDueDate: stepDueDate,
+    isRowStepLate: isRowStepLate,
     normalizeStepStatus: normalizeStepStatus,
+    latestDavaTeblig: latestDavaTeblig,
     blankSteps: blankSteps,
     normalizeSteps: normalizeSteps,
+    normalizeNotes: normalizeNotes,
     normalizeRowType: normalizeRowType,
     blankRow: blankRow,
     cleanId: cleanId,

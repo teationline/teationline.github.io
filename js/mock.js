@@ -23,6 +23,15 @@
     return { t: '', d: 'yok' };
   }
 
+  function davaTamam(t, davaliName, davaci) {
+    return {
+      t: t,
+      d: 'tamam',
+      davaci: davaci || '',
+      davalilar: t ? [{ ad: davaliName || '', t: t }] : []
+    };
+  }
+
   function row(tur, steps, extra) {
     var r = Core.blankRow(tur);
     r.adimlar = steps;
@@ -39,51 +48,51 @@
       {
         yil: 2024, esas: 36, davaci: 'Boğaziçi Gıda Ltd. Şti.', davali: 'Murat Yılmaz',
         konu: 'Sözleşmeden kaynaklı alacak', onInc: '', yapildi: false,
-        rows: [row('Asıl dava', [tamam('2024-07-29'), tamam('2024-08-20'), tamam('2024-09-12')])]
+        rows: [row('Asıl dava', [davaTamam('2024-07-15', 'Murat Yılmaz', '2024-07-15'), tamam('2024-07-29'), tamam('2024-08-20'), tamam('2024-09-12')])]
       },
       {
         yil: 2024, esas: 45, davaci: 'Ahmet Çelik', davali: 'Pera Turizm Ltd. Şti.',
         konu: 'Ortaklığın giderilmesi', onInc: '', yapildi: false,
-        rows: [row('Asıl dava', [tamam('2024-09-04'), tamam('2024-09-26'), tamam('2024-10-16')])]
+        rows: [row('Asıl dava', [davaTamam('2024-08-21', 'Pera Turizm Ltd. Şti.', '2024-08-21'), tamam('2024-09-04'), tamam('2024-09-26'), tamam('2024-10-16')])]
       },
       {
         yil: 2025, esas: 83, davaci: 'Marmara Lojistik A.Ş.', davali: 'Anadolu Yapı A.Ş.',
         konu: 'Tazminat', onInc: '', yapildi: false,
         rows: [
-          row('Asıl dava', [tamam('2025-09-12'), tamam('2025-09-27'), tamam('2025-10-15')]),
-          row('Karşı dava', [tamam('2025-10-10'), tamam('2025-11-01'), tamam('2025-11-24')])
+          row('Asıl dava', [davaTamam('2025-08-27', 'Anadolu Yapı A.Ş.', '2025-08-27'), tamam('2025-09-12'), tamam('2025-09-27'), tamam('2025-10-15')]),
+          row('Karşı dava', [davaTamam('2025-09-24', 'Marmara Lojistik A.Ş.', '2025-09-24'), tamam('2025-10-10'), tamam('2025-11-01'), tamam('2025-11-24')])
         ]
       },
       {
         yil: 2026, esas: 5, davaci: 'Mehmet Demir', davali: 'Boğaziçi Gıda Ltd. Şti.',
         konu: 'Alacak', onInc: '', yapildi: false,
         rows: [
-          row('Asıl dava', [tamam('2026-02-12'), tamam('2026-03-02'), tamam('2026-03-21')]),
-          row('Birleşen dava', [tamam('2026-03-06'), tamam('2026-03-28'), tamam('2026-04-21')], { ad: '2026/220' })
+          row('Asıl dava', [davaTamam('2026-01-28', 'Boğaziçi Gıda Ltd. Şti.', '2026-01-28'), tamam('2026-02-12'), tamam('2026-03-02'), tamam('2026-03-21')]),
+          row('Birleşen dava', [davaTamam('2026-02-18', 'Boğaziçi Gıda Ltd. Şti.', '2026-02-18'), tamam('2026-03-06'), tamam('2026-03-28'), tamam('2026-04-21')], { ad: '2026/220' })
         ]
       },
       {
         yil: 2026, esas: 24, davaci: 'Karadeniz İnşaat Ltd. Şti.', davali: 'Ayşe Arslan',
         konu: 'Tazminat', onInc: '', yapildi: false,
-        rows: [row('Asıl dava', [tamam('2026-03-08'), tamam('2026-03-26'), yok()])]
+        rows: [row('Asıl dava', [davaTamam('2026-02-20', 'Ayşe Arslan', '2026-02-20'), tamam('2026-03-08'), tamam('2026-03-26'), yok()])]
       },
       {
         yil: 2026, esas: 55, davaci: 'Hasan Öztürk', davali: 'Güney Otomotiv A.Ş.',
         konu: 'Tazminat', onInc: '', yapildi: false,
         rows: [
-          row('Asıl dava', [tamam('2026-07-03'), tamam('2026-07-26'), tamam('2026-08-19')]),
-          row('Karşı dava', [tamam('2026-08-10'), tamam('2026-08-30'), yok()])
+          row('Asıl dava', [davaTamam('2026-06-18', 'Güney Otomotiv A.Ş.', '2026-06-18'), tamam('2026-07-03'), tamam('2026-07-26'), tamam('2026-08-19')]),
+          row('Karşı dava', [davaTamam('2026-07-25', 'Hasan Öztürk', '2026-07-25'), tamam('2026-08-10'), tamam('2026-08-30'), yok()])
         ]
       },
       {
         yil: 2026, esas: 79, davaci: 'Ayşe Koç', davali: 'Zeynep Demir',
         konu: 'Kira tespiti', onInc: '', yapildi: false,
-        rows: [row('Asıl dava', [tamam('2026-08-13'), tamam('2026-09-01'), tamam('2026-09-19')])]
+        rows: [row('Asıl dava', [davaTamam('2026-07-29', 'Zeynep Demir', '2026-07-29'), tamam('2026-08-13'), tamam('2026-09-01'), tamam('2026-09-19')])]
       },
       {
         yil: 2026, esas: 96, davaci: 'Ahmet Arslan', davali: 'Mustafa Arslan',
         konu: 'Sözleşmeden kaynaklı alacak', onInc: '', yapildi: false,
-        rows: [row('Asıl dava', [tamam('2026-09-24'), tamam('2026-10-13'), yok()])]
+        rows: [row('Asıl dava', [davaTamam('2026-09-09', 'Mustafa Arslan', '2026-09-09'), tamam('2026-09-24'), tamam('2026-10-13'), yok()])]
       }
     ];
   }
@@ -135,7 +144,7 @@
     function extraRowsFor(c, anchorIso, allowJoinParties) {
       var rows = [];
       if (R() < 0.25) {
-        rows.push(row('Karşı dava', completedFrom(anchorIso, true)));
+        rows.push(row('Karşı dava', completedFrom(anchorIso, true, c.davaci)));
       }
       var birlesenCount = R() < 0.16 ? (R() < 0.22 ? 2 : 1) : 0;
       for (var b = 0; b < birlesenCount; b += 1) {
@@ -149,23 +158,24 @@
           extra.davaci = jd;
           extra.davali = jv;
         }
-        rows.push(row('Birleşen dava', completedFrom(anchorIso, true), extra));
+        rows.push(row('Birleşen dava', completedFrom(anchorIso, true, extra.davali || c.davali), extra));
       }
       return rows;
     }
 
-    function completedFrom(endIso, allowYok) {
+    function completedFrom(endIso, allowYok, davaliName) {
       var d3 = Core.addDays(endIso, -ri(22, 50));
       var d2 = Core.addDays(d3, -ri(16, 28));
       var d1 = Core.addDays(d2, -ri(16, 28));
-      var steps = [tamam(d1), tamam(d2), tamam(d3)];
+      var d0 = Core.addDays(d1, -ri(8, 20));
+      var steps = [davaTamam(d0, davaliName), tamam(d1), tamam(d2), tamam(d3)];
       if (allowYok) {
         var r = R();
         if (r < 0.06) {
-          steps[1] = yok();
           steps[2] = yok();
+          steps[3] = yok();
         } else if (r < 0.20) {
-          steps[2] = yok();
+          steps[3] = yok();
         }
       }
       return steps;
@@ -202,44 +212,47 @@
         onInc = Core.addDays(today, -ri(5, 650));
         yapildi = true;
         anchor = onInc;
-        steps = completedFrom(onInc, true);
+        steps = completedFrom(onInc, true, davali);
       } else if (target === 'gecmis') {
         onInc = Core.addDays(today, -ri(3, 25));
         anchor = onInc;
-        steps = completedFrom(onInc, true);
+        steps = completedFrom(onInc, true, davali);
       } else if (target === 'yaklasan') {
         onInc = Core.addDays(today, ri(0, 14));
         anchor = onInc;
-        steps = completedFrom(onInc, true);
+        steps = completedFrom(onInc, true, davali);
       } else if (target === 'planlandi') {
         onInc = Core.addDays(today, ri(20, 60));
         anchor = onInc;
-        steps = completedFrom(onInc, true);
+        steps = completedFrom(onInc, true, davali);
       } else {
         // devam: en az bir adım bekliyor
         anchor = Core.addDays(today, -ri(8, 30));
         var k = R() < 0.55 ? 0 : (R() < 0.7 ? 1 : 2);
-        var tp = Core.addDays(today, -ri(1, 11)); // süre sonu bugünden sonra
+        var tp = Core.addDays(today, -ri(1, 11));
         if (k === 0) {
           steps = [
-            { t: tp, d: 'bekliyor' },
+            davaTamam(tp, davali),
+            { t: '', d: 'bekliyor' },
             { t: '', d: 'bekliyor' },
             { t: '', d: 'bekliyor' }
           ];
         } else if (k === 1) {
-          var d1 = Core.addDays(tp, -ri(18, 30));
+          var d1 = Core.addDays(tp, -ri(12, 24));
           steps = [
-            tamam(d1),
-            { t: tp, d: 'bekliyor' },
+            davaTamam(d1, davali),
+            tamam(tp),
+            { t: '', d: 'bekliyor' },
             { t: '', d: 'bekliyor' }
           ];
         } else {
-          var x2 = Core.addDays(tp, -ri(16, 26));
-          var x1 = Core.addDays(x2, -ri(16, 26));
+          var x1 = Core.addDays(tp, -ri(16, 28));
+          var d0 = Core.addDays(x1, -ri(12, 24));
           steps = [
+            davaTamam(d0, davali),
             tamam(x1),
-            tamam(x2),
-            { t: tp, d: 'bekliyor' }
+            tamam(tp),
+            { t: '', d: 'bekliyor' }
           ];
         }
       }

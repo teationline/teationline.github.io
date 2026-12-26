@@ -24,7 +24,7 @@
     return '<small class="arefe-note">Arefe günü (13:00\'ten sonra tatil)</small>';
   }
 
-  function stepCellHtml(step, label, today, options) {
+  function stepCellHtml(step, label, today, options, dueInput, lateInput) {
     var st = step || { t: '', d: 'yok' };
     var title = esc(label);
     if (st.d === 'yok') {
@@ -34,7 +34,7 @@
       if (!st.t) {
         return '<td class="step-cell step-done" title="' + title + '"><span class="muted-italic">Tamamlandı</span></td>';
       }
-      var due = Core.dueDate(st, options);
+      var due = dueInput != null ? dueInput : Core.dueDate(st, options);
       return '<td class="step-cell step-done" title="' + title + '">' +
         '<b>' + Core.formatDate(st.t) + ' <span class="check" aria-hidden="true">✓</span></b>' +
         (due ? '<small>Süre sonu ' + Core.formatDate(due) + '</small>' : '') +
@@ -42,18 +42,82 @@
         '</td>';
     }
     // bekliyor
-    if (!st.t) {
-      return '<td class="step-cell step-waiting" title="' + title + '"><span class="muted-italic">Bekleniyor</span></td>';
-    }
-    var dueWait = Core.dueDate(st, options);
-    var late = Core.isStepLate(st, today, options);
+    var dueWait = dueInput != null ? dueInput : (st.t ? Core.dueDate(st, options) : '');
+    var late = lateInput != null ? lateInput : (st.t ? Core.isStepLate(st, today, options) : false);
     var suffix = '';
     if (late) suffix = ' – doldu';
-    else if (dueWait === today) suffix = ' – son gün';
+    else if (dueWait && dueWait === today) suffix = ' – son gün';
+    if (!st.t) {
+      if (!dueWait) {
+        return '<td class="step-cell step-waiting" title="' + title + '"><span class="muted-italic">Bekleniyor</span></td>';
+      }
+      return '<td class="step-cell step-waiting' + (late ? ' late' : '') + '" title="' + title + '">' +
+        '<span class="muted-italic">Bekleniyor</span>' +
+        '<small>Süre sonu ' + Core.formatDate(dueWait) + suffix + '</small>' +
+        arefeNoteHtml(dueWait) +
+        '</td>';
+    }
     return '<td class="step-cell step-waiting' + (late ? ' late' : '') + '" title="' + title + '">' +
       '<b>' + Core.formatDate(st.t) + '</b>' +
       (dueWait ? '<small>Süre sonu ' + Core.formatDate(dueWait) + suffix + '</small>' : '') +
       arefeNoteHtml(dueWait) +
+      '</td>';
+  }
+
+  function davaStepCellHtml(step, today, options, row) {
+    var st = step || { t: '', d: 'yok', davaci: '', davalilar: [] };
+    var title = 'Dava dilekçesi';
+    if (st.d === 'yok') {
+      return '<td class="step-cell step-yok dava-step-cell" title="' + title + '"><span class="muted-italic">Yok</span></td>';
+    }
+    var d = st.d === 'tamam' ? 'tamam' : 'bekliyor';
+    var davaci = Core.isValidISO(st.davaci) ? st.davaci : '';
+    var entries = (Array.isArray(st.davalilar) ? st.davalilar : []).filter(function (entry) {
+      return entry && ((entry.ad && String(entry.ad).trim()) || Core.isValidISO(entry.t));
+    });
+    if (!davaci && !entries.length) {
+      return '<td class="step-cell ' + (d === 'tamam' ? 'step-done' : 'step-waiting') + ' dava-step-cell" title="' + title + '">' +
+        '<span class="muted-italic">' + (d === 'tamam' ? 'Tamamlandı' : 'Bekleniyor') + '</span>' +
+        '</td>';
+    }
+    var waitResponse = !!(row && Array.isArray(row.adimlar) && row.adimlar[1] && row.adimlar[1].d === 'bekliyor');
+    var html = '<div class="dava-step-state ' + (d === 'tamam' ? 'done' : 'waiting') + '">' +
+      (d === 'tamam' ? 'Tamamlandı <span class="check" aria-hidden="true">✓</span>' : 'Bekliyor') +
+      '</div>';
+    if (davaci) {
+      html += '<div class="dava-party davaci">' +
+        '<span class="dava-party-label">Davacı</span>' +
+        '<b>' + Core.formatDate(davaci) + '</b>' +
+        '</div>';
+    }
+    entries.forEach(function (entry) {
+      var name = entry && entry.ad ? String(entry.ad).trim() : '';
+      var t = entry && Core.isValidISO(entry.t) ? entry.t : '';
+      var due = t ? Core.addLegalDays(t, Core.RESPONSE_DAYS, options) : '';
+      var late = !!(waitResponse && due && due < today);
+      var suffix = '';
+      if (due) {
+        if (late) suffix = ' – doldu';
+        else if (due === today) suffix = ' – son gün';
+      }
+      html += '<div class="dava-party davali' + (late ? ' late' : '') + '">' +
+        '<div class="dava-party-head"><span class="dava-party-label">Davalı</span>' +
+        (name ? '<span class="dava-party-name">' + esc(name) + '</span>' : '') +
+        '</div>' +
+        (t ? '<b>' + Core.formatDate(t) + '</b>' : '<span class="muted-italic">tarih yok</span>') +
+        (due ? '<small>Süre sonu ' + Core.formatDate(due) + suffix + '</small>' : '') +
+        arefeNoteHtml(due) +
+        '</div>';
+    });
+    return '<td class="step-cell dava-step-cell dava-step-' + (d === 'tamam' ? 'done' : 'waiting') + '" title="' + title + '">' + html + '</td>';
+  }
+
+  function notesCellHtml(c, rowCount) {
+    var count = c && Array.isArray(c.notlar) ? c.notlar.length : 0;
+    return '<td rowspan="' + rowCount + '" class="notes-cell">' +
+      '<button type="button" class="btn ghost sm notes-btn" data-act="open-notes" data-id="' + esc(c.id) + '" title="Dosya notları">' +
+      'Notlar' + (count ? ' <span class="notes-count">' + count + '</span>' : '') +
+      '</button>' +
       '</td>';
   }
 
@@ -90,9 +154,11 @@
       (selectable ? '<th class="col-select"><label class="select-hit" title="Görünen tüm dosyaları seç"><input type="checkbox" id="selectAllRows" aria-label="Görünen tüm dosyaları seç"' + (selectedVisible === list.length ? ' checked' : '') + '></label></th>' : '') +
       '<th class="col-no">Esas no</th>' +
       '<th class="col-dava">Dava</th>' +
+      '<th class="col-dava-dilekcesi">Dava dilekçesi<small>tebliğ tarihi</small></th>' +
       '<th>Cevap dilekçesi<small>tebliğ tarihi</small></th>' +
       '<th>Cevaba cevap<small>tebliğ tarihi</small></th>' +
       '<th>İkinci cevap<small>tebliğ tarihi</small></th>' +
+      '<th class="col-notes">Notlar</th>' +
       '<th class="col-oi">Ön inceleme</th>' +
       '</tr></thead>';
     var body = list.map(function (c) {
@@ -150,13 +216,22 @@
         }
         var stepsForRow = Array.isArray(r.adimlar) ? r.adimlar : Core.blankSteps();
         var stepsHtml = Core.STEPS.map(function (_, j) {
-          return stepCellHtml(stepsForRow[j], Core.STEPS[j], today, legal);
+          if (j === 0) return davaStepCellHtml(stepsForRow[0], today, legal, r);
+          return stepCellHtml(
+            stepsForRow[j],
+            Core.STEPS[j],
+            today,
+            legal,
+            Core.stepDueDate(r, j, legal),
+            Core.isRowStepLate(r, j, today, legal)
+          );
         }).join('');
         return '<tr class="case-row' + (i === 0 ? ' first' : ' sub') + ' st-' + info.status + '" data-open="' + esc(c.id) + '" tabindex="0" aria-label="' + esc(c.yil + '/' + c.esas + ' dosyasını düzenle') + '">' +
           selectCell +
           noCell +
           '<td class="dava-cell">' + davaHtml + '</td>' +
           stepsHtml +
+          (i === 0 ? notesCellHtml(c, rows.length) : '') +
           (i === 0 ? oiCellHtml(c, info, rows.length) : '') +
           '</tr>';
       }).join('');
@@ -284,6 +359,8 @@
     esc: esc,
     davaLabel: davaLabel,
     stepCellHtml: stepCellHtml,
+    davaStepCellHtml: davaStepCellHtml,
+    notesCellHtml: notesCellHtml,
     renderTable: renderTable,
     renderLegend: renderLegend,
     renderCalendar: renderCalendar,
