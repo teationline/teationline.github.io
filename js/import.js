@@ -61,7 +61,9 @@
     yurtdisiUlke: ['yurtdisiulke', 'yurtdisiulkesi', 'yurtdisitebligatulke', 'yurtdisitebligatulkesi'],
     yurtdisiKonsolosluk: ['yurtdisikonsolosluk', 'yurtdisikonsoloslugu', 'yurtdisikonsolosluklugu', 'yurtdisitebligatkonsolosluk', 'yurtdisitebligatkonsoloslugu', 'konsolosluk'],
     yurtdisiBaslangic: ['yurtdisibaslangic', 'yurtdisibaslangictarihi', 'yurtdisitebligattarihi', 'yurtdisitebligatbaslangic', 'yurtdisitebligatbaslangictarihi'],
-    yurtdisiSonSoru: ['yurtdisisonsoru', 'yurtdisisonsorutarihi', 'yurtdisitebligatsonsoru', 'yurtdisitebligatsonsorutarihi']
+    yurtdisiSonSoru: ['yurtdisisonsoru', 'yurtdisisonsorutarihi', 'yurtdisitebligatsonsoru', 'yurtdisitebligatsonsorutarihi'],
+    cevapUzatma: ['cevapuzatma', 'cevapsuresiuzatma', 'cevapsureuzatma', 'cevapuzatmasi', 'uzatma'],
+    cevapUzatmaGun: ['cevapuzatmagun', 'cevapsuresiuzatmagun', 'cevapuzatmasuresi', 'uzatmagun', 'ekgun']
   };
 
   var HEADER_MAP = Object.create(null);
@@ -142,7 +144,9 @@
     yurtdisiUlke: 'Yurtdışı Ülke',
     yurtdisiKonsolosluk: 'Yurtdışı Konsolosluk',
     yurtdisiBaslangic: 'Yurtdışı Başlangıç',
-    yurtdisiSonSoru: 'Yurtdışı Son Soru'
+    yurtdisiSonSoru: 'Yurtdışı Son Soru',
+    cevapUzatma: 'Cevap Uzatma',
+    cevapUzatmaGun: 'Cevap Uzatma Gün'
   };
 
   var EXPORT_HEADERS = [
@@ -159,7 +163,8 @@
     'Ön İnceleme', 'Yapıldı', 'Dava Türü', 'Ana Esas',
     'Birleşen Davacı', 'Birleşen Davalı',
     'Bekletici Mesele', 'Bekletici Mahkeme', 'Bekletici Esas', 'Bekletici Son Soru',
-    'Yurtdışı Tebligat', 'Yurtdışı Ülke', 'Yurtdışı Konsolosluk', 'Yurtdışı Başlangıç', 'Yurtdışı Son Soru'
+    'Yurtdışı Tebligat', 'Yurtdışı Ülke', 'Yurtdışı Konsolosluk', 'Yurtdışı Başlangıç', 'Yurtdışı Son Soru',
+    'Cevap Uzatma', 'Cevap Uzatma Gün'
   ];
 
   function normKey(value) {
@@ -987,6 +992,35 @@
       errors.push('Satır ' + rowNumber + ': “Yapıldı” alanı anlaşılamadı (“' + toText(yapRaw) + '”). Evet veya hayır yazın.');
       yap = false;
     }
+    var hasCevapUzatma = map.cevapUzatma != null || map.cevapUzatmaGun != null;
+    var cevapUzatma = false;
+    var cevapUzatmaGun = 0;
+    if (hasCevapUzatma) {
+      var uzRaw = field(row, map, 'cevapUzatma');
+      var uzGunRaw = field(row, map, 'cevapUzatmaGun');
+      if (!isBlank(uzRaw)) {
+        var uzBool = parseBool(uzRaw);
+        if (uzBool === null) {
+          errors.push('Satır ' + rowNumber + ': “Cevap Uzatma” alanı anlaşılamadı (“' + toText(uzRaw) + '”). Evet veya hayır yazın.');
+        } else {
+          cevapUzatma = uzBool;
+        }
+      } else if (!isBlank(uzGunRaw)) {
+        cevapUzatma = true;
+      }
+      if (cevapUzatma) {
+        cevapUzatmaGun = Core.DEFAULT_CEVAP_UZATMA_GUN;
+        if (!isBlank(uzGunRaw)) {
+          var uzGunText = toText(uzGunRaw);
+          var uzGunNum = /^\d+$/.test(uzGunText) ? Number(uzGunText) : NaN;
+          if (!isFinite(uzGunNum) || uzGunNum < Core.MIN_CEVAP_UZATMA_GUN || uzGunNum > Core.MAX_CEVAP_UZATMA_GUN) {
+            errors.push('Satır ' + rowNumber + ': Cevap uzatma günü 1–30 arasında tam sayı olmalı (“' + toText(uzGunRaw) + '”).');
+          } else {
+            cevapUzatmaGun = uzGunNum;
+          }
+        }
+      }
+    }
     var hasBekletici = map.bekletici != null || map.bekleticiMahkeme != null ||
       map.bekleticiEsas != null || map.bekleticiSonSoru != null;
     var bekletici = false;
@@ -1060,6 +1094,8 @@
       konu: konu,
       onInc: onInc,
       yapildi: !!yap && !!onInc,
+      cevapUzatma: cevapUzatma,
+      cevapUzatmaGun: cevapUzatmaGun,
       bekletici: hasBekletici ? bekletici : false,
       bekleticiMahkeme: hasBekletici ? bekleticiMahkeme : '',
       bekleticiEsas: hasBekletici ? bekleticiEsas : '',
@@ -1098,6 +1134,8 @@
       konu: konu,
       onInc: onInc,
       yapildi: !!yap && !!onInc,
+      cevapUzatma: hasCevapUzatma ? cevapUzatma : undefined,
+      cevapUzatmaGun: hasCevapUzatma ? cevapUzatmaGun : undefined,
       bekletici: hasBekletici ? bekletici : undefined,
       bekleticiMahkeme: hasBekletici ? bekleticiMahkeme : undefined,
       bekleticiEsas: hasBekletici ? bekleticiEsas : undefined,
@@ -1334,6 +1372,8 @@
           if (e.davaTuru != null) existing.davaTuru = e.davaTuru;
           if (e.usul === 'yazili' || e.usul === 'basit') existing.usul = e.usul;
           if (typeof e.adliTatil === 'boolean') existing.adliTatil = e.adliTatil;
+          if (typeof e.cevapUzatma === 'boolean') existing.cevapUzatma = e.cevapUzatma;
+          if (e.cevapUzatmaGun !== undefined) existing.cevapUzatmaGun = e.cevapUzatmaGun;
           ['bekletici', 'bekleticiMahkeme', 'bekleticiEsas', 'bekleticiSonSoru',
             'yurtdisi', 'yurtdisiUlke', 'yurtdisiKonsolosluk', 'yurtdisiBaslangic', 'yurtdisiSonSoru'
           ].forEach(function (f) {
@@ -1366,6 +1406,8 @@
         davaTuru: e.davaTuru != null ? e.davaTuru : 'diger',
         usul: e.usul === 'yazili' || e.usul === 'basit' ? e.usul : undefined,
         adliTatil: typeof e.adliTatil === 'boolean' ? e.adliTatil : undefined,
+        cevapUzatma: e.cevapUzatma,
+        cevapUzatmaGun: e.cevapUzatmaGun,
         bekletici: e.bekletici,
         bekleticiMahkeme: e.bekleticiMahkeme,
         bekleticiEsas: e.bekleticiEsas,
@@ -1477,6 +1519,10 @@
     var mainSteps = c.rows[0] ? c.rows[0].adimlar : Core.blankSteps();
     var mainCols = [formatStepForExport(mainSteps[1]), formatStepForExport(mainSteps[2]), formatStepForExport(mainSteps[3])];
     var emptyExtra = ['', '', '', '', '', '', '', '', ''];
+    var uzatmaCols = [
+      c.cevapUzatma ? 'evet' : 'hayır',
+      c.cevapUzatma ? String(c.cevapUzatmaGun || Core.DEFAULT_CEVAP_UZATMA_GUN) : ''
+    ];
     var bekleticiCols = [
       c.bekletici ? 'evet' : 'hayır',
       c.bekletici ? (c.bekleticiMahkeme || '') : '',
@@ -1503,7 +1549,8 @@
         'Asıl dava', '', '', ''
       ],
       bekleticiCols,
-      yurtdisiCols
+      yurtdisiCols,
+      uzatmaCols
     ));
     (c.rows || []).slice(1).forEach(function (r) {
       var subSteps = r.adimlar || [];
@@ -1519,7 +1566,8 @@
             st[2].durum, st[2].tarih,
             '', '', 'Karşı dava', c.yil + '/' + c.esas, '', ''
           ],
-          emptyExtra
+          emptyExtra,
+          uzatmaCols
         ));
       } else if (r.tur === 'Birleşen dava') {
         var ref = parseRef(r.ad);
@@ -1535,7 +1583,8 @@
             st[2].durum, st[2].tarih,
             '', '', 'Birleşen dava', c.yil + '/' + c.esas, r.davaci || '', r.davali || ''
           ],
-          emptyExtra
+          emptyExtra,
+          uzatmaCols
         ));
       }
     });
@@ -1589,7 +1638,8 @@
       ['tamam', '05.10.' + yil, 'tamam', '03.11.' + yil, 'yok', ''],
       ['20.11.' + yil, 'evet', 'Asıl dava', '', '', ''],
       ['evet', 'İstanbul 3. Asliye Hukuk Mahkemesi', '2025/812', '05.01.' + yil],
-      ['hayır', '', '', '', '']
+      ['hayır', '', '', '', ''],
+      ['hayır', '']
     ));
     rows.push([
       '', '', '', '', ''
@@ -1597,7 +1647,8 @@
       ['tamam', '01.10.' + yil, 'Ayşe Yılmaz', '01.10.' + yil, '', '', '', '', '', '', '', ''],
       ['tamam', '10.10.' + yil, 'tamam', '28.10.' + yil, 'yok', ''],
       ['', '', 'Karşı dava', yil + '/301', '', ''],
-      ['', '', '', '', '', '', '', '', '']
+      ['', '', '', '', '', '', '', '', ''],
+      ['hayır', '']
     ));
     rows.push([
       yil, 302, 'Mehmet Kaya', 'XYZ Ticaret A.Ş.', 'Tazminat'
@@ -1606,7 +1657,8 @@
       ['bekliyor', '', 'yok', '', 'yok', ''],
       ['', 'hayır', 'Asıl dava', '', '', ''],
       ['hayır', '', '', ''],
-      ['evet', 'Almanya', 'Münih Başkonsolosluğu', '10.02.' + yil, '']
+      ['evet', 'Almanya', 'Münih Başkonsolosluğu', '10.02.' + yil, ''],
+      ['hayır', '']
     ));
     rows.push([
       '', yil + '/410', '', '', ''
@@ -1614,7 +1666,8 @@
       ['tamam', '15.11.' + yil, 'Nur A.Ş.', '15.11.' + yil, '', '', '', '', '', '', '', ''],
       ['tamam', '20.11.' + yil, 'yok', '', 'yok', ''],
       ['', '', 'Birleşen dava', yil + '/302', 'Ali Veli', 'Nur A.Ş.'],
-      ['', '', '', '', '', '', '', '', '']
+      ['', '', '', '', '', '', '', '', ''],
+      ['hayır', '']
     ));
     return rows;
   }

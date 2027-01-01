@@ -84,6 +84,10 @@
     var html = '<div class="dava-step-state ' + (d === 'tamam' ? 'done' : 'waiting') + '">' +
       (d === 'tamam' ? 'Tamamlandı <span class="check" aria-hidden="true">✓</span>' : 'Bekliyor') +
       '</div>';
+    if (options && options.cevapUzatma === true) {
+      html += '<div class="uzatma-tag">Cevap süresi +' +
+        Core.normalizeCevapUzatmaGun(options.cevapUzatmaGun, true) + ' gün</div>';
+    }
     if (davaci) {
       html += '<div class="dava-party davaci">' +
         '<span class="dava-party-label">Davacı</span>' +
@@ -93,7 +97,7 @@
     entries.forEach(function (entry) {
       var name = entry && entry.ad ? String(entry.ad).trim() : '';
       var t = entry && Core.isValidISO(entry.t) ? entry.t : '';
-      var due = t ? Core.addLegalDays(t, Core.RESPONSE_DAYS, options) : '';
+      var due = t ? Core.cevapDueDate(t, options) : '';
       var late = !!(waitResponse && due && due < today);
       var suffix = '';
       if (due) {
@@ -255,21 +259,24 @@
       ['gecmis', 'Tarihi geçen'],
       ['yapildi', 'Yapıldı']
     ];
-    return '<div class="lg" aria-label="Renk açıklamaları">' +
+    return '<details class="lg-details"><summary>Renkler</summary>' +
+      '<div class="lg" aria-label="Renk açıklamaları">' +
       items.map(function (it) {
         return '<span><i class="lg-dot ' + it[0] + '"></i>' + it[1] + '</span>';
       }).join('') +
-      '<span class="lg-hint">Satıra tıklayarak düzenleyin; soldan seçerek silin</span></div>';
+      '<span class="lg-hint">Satıra tıklayarak düzenleyin; soldan seçerek silin</span></div></details>';
   }
 
   function dayBadgeClass(cases, today) {
     if (!cases.length) return '';
-    var statuses = cases.map(function (c) { return Core.caseStatus(c, today); });
+    var statuses = cases.map(function (c) { return Core.caseStatus(c, today); })
+      .filter(function (s) { return s !== 'yapildi'; });
+    if (!statuses.length) return 'gray';
     if (statuses.indexOf('gecmis') > -1) return 'red';
+    if (statuses.indexOf('uyari') > -1) return 'red';
     if (statuses.indexOf('yaklasan') > -1) return 'orange';
     if (statuses.indexOf('planlandi') > -1) return 'blue';
     if (statuses.indexOf('devam') > -1) return 'green';
-    if (statuses.every(function (s) { return s === 'yapildi'; })) return 'gray';
     return 'gray';
   }
 
@@ -302,29 +309,37 @@
     for (var d = 1; d <= daysInMonth; d += 1) {
       var iso = year + '-' + Core.pad2(month + 1) + '-' + Core.pad2(d);
       var dayCases = by[iso] || [];
+      var dayPending = dayCases.filter(function (c) { return !c.yapildi; });
       var classes = 'cal-day';
       if (iso === today) classes += ' today';
       if (iso === selected) classes += ' selected';
       if (dayCases.length) classes += ' has-items';
-      h += '<button type="button" class="' + classes + '" data-day="' + esc(iso) + '" aria-label="' + esc(Core.formatDate(iso)) + (dayCases.length ? ', ' + dayCases.length + ' ön inceleme' : '') + '" aria-pressed="' + (iso === selected ? 'true' : 'false') + '">' +
+      if (dayCases.length && !dayPending.length) classes += ' is-done';
+      h += '<button type="button" class="' + classes + '" data-day="' + esc(iso) + '" aria-label="' + esc(Core.formatDate(iso)) + (dayPending.length ? ', ' + dayPending.length + ' bekleyen' : (dayCases.length ? ', tümü yapıldı' : '')) + '" aria-pressed="' + (iso === selected ? 'true' : 'false') + '">' +
         '<span class="cal-daynum">' + d + '</span>' +
-        (dayCases.length ? '<span class="day-badge ' + dayBadgeClass(dayCases, today) + '">' + dayCases.length + '</span>' : '') +
+        (dayPending.length ? '<span class="day-badge ' + dayBadgeClass(dayPending, today) + '">' + dayPending.length + '</span>' : '') +
         '</button>';
     }
     h += '</div>';
     h += '<div class="cal-details">';
     if (selected) {
       var list = by[selected] || [];
-      h += '<div class="cal-detail-head"><b>' + esc(Core.formatDateLong(selected)) + '</b><span>' + list.length + ' dosya</span></div>';
+      var listPending = list.filter(function (c) { return !c.yapildi; });
+      var listDone = list.filter(function (c) { return c.yapildi; });
+      var countText = listPending.length + ' bekleyen' + (listDone.length ? ' · ' + listDone.length + ' yapıldı' : '');
+      h += '<div class="cal-detail-head"><b>' + esc(Core.formatDateLong(selected)) + '</b><span>' + esc(countText) + '</span></div>';
       if (!list.length) {
         h += '<div class="cal-empty">Bu gün için ön inceleme kaydı yok.</div>';
       } else {
-        h += '<div class="cal-items">' + list.map(function (c) {
+        h += '<div class="cal-items">' + listPending.concat(listDone).map(function (c) {
           var info = Core.statusInfo(c, today);
-          return '<button type="button" class="cal-item" data-open="' + esc(c.id) + '">' +
+          var done = !!c.yapildi;
+          return '<button type="button" class="cal-item' + (done ? ' is-done' : '') + '" data-open="' + esc(c.id) + '">' +
             '<span class="cal-item-no">' + esc(c.yil) + '/' + esc(c.esas) + '</span>' +
             '<span class="cal-item-parties">' + esc(c.davaci) + ' – ' + esc(c.davali) + '</span>' +
-            '<span class="pill ' + info.status + '">' + esc(info.label) + '</span>' +
+            (done
+              ? '<span class="cal-item-done-tag">Yapıldı</span>'
+              : '<span class="pill ' + info.status + '">' + esc(info.label) + '</span>') +
             '</button>';
         }).join('') + '</div>';
       }

@@ -109,6 +109,7 @@
   var notifyTimer = null;
   var sessionNotified = { morning: '', evening: '', bekletici: '', yurtdisi: '' };
   var lastReminderSignature = null;
+  var lastTodayIso = '';
 
   function clone(value) {
     return JSON.parse(JSON.stringify(value));
@@ -181,7 +182,7 @@
         '<div class="sidebar-scrim' + (state.sidebarOpen ? ' show' : '') + '" data-act="close-sidebar"></div>' +
         '<div class="main-wrap">' +
           renderTopbar(meta) +
-          '<main class="content" id="content">' + renderContent(counts, today) + '</main>' +
+          '<main class="content' + (state.view === 'cal' ? ' is-cal' : '') + '" id="content">' + renderContent(counts, today) + '</main>' +
           renderBottomNav(counts) +
         '</div>' +
       '</div>';
@@ -194,7 +195,7 @@
     var count = 0;
     var cases = state.data && state.data.cases ? state.data.cases : [];
     cases.forEach(function (c) {
-      if (c.onInc && c.onInc.slice(0, 7) === ym) count += 1;
+      if (c.onInc && c.onInc.slice(0, 7) === ym && !c.yapildi) count += 1;
     });
     return {
       label: Core.monthName(Number(iso.slice(5, 7)) - 1) + ' ' + iso.slice(0, 4),
@@ -230,7 +231,7 @@
           '<span class="side-cal-icon" aria-hidden="true">' + ICONS.calendar + '</span>' +
           '<span class="side-cal-copy">' +
             '<span class="side-cal-title">Ön inceleme takvimi</span>' +
-            '<span class="side-cal-sub">' + esc(calInfo.label) + ' · ' + calInfo.count + ' dosya</span>' +
+            '<span class="side-cal-sub">' + esc(calInfo.label) + ' · ' + calInfo.count + ' bekleyen</span>' +
           '</span>' +
           '<span class="side-cal-go" aria-hidden="true">' + ICONS.right + '</span>' +
         '</button>' +
@@ -245,7 +246,6 @@
       '<div class="side-foot">' +
         '<button type="button" class="side-action theme-btn" data-act="cycle-theme" title="Temayı değiştir">' + themeIcon() + '<span>Tema: ' + THEME_LABELS[state.theme] + '</span></button>' +
         '<div class="side-note">' + (state.storageOk ? esc(state.data.cases.length + ' dosya · cihazda saklanıyor') : 'Depolama kullanılamıyor') + '</div>' +
-        '<div class="side-note side-author">Yazar: <a href="https://github.com/hasmetdurak" target="_blank" rel="noopener noreferrer">hasmetdurak</a></div>' +
       '</div>' +
     '</aside>';
   }
@@ -255,9 +255,9 @@
       '<button type="button" class="icon-btn menu-btn" data-act="toggle-sidebar" aria-label="Menüyü aç">' + ICONS.menu + '</button>' +
       '<div class="topbar-title"><h2>' + esc(meta.title) + '</h2></div>' +
       '<div class="topbar-actions">' +
-        '<button type="button" class="btn ghost hide-sm" data-act="open-import">' + ICONS.upload + '<span>İçe Aktar</span></button>' +
-        '<button type="button" class="btn ghost hide-sm" data-act="open-export">' + ICONS.download + '<span>Dışa Aktar</span></button>' +
-        '<button type="button" class="btn ghost hide-sm topbar-cal' + (state.view === 'cal' ? ' on' : '') + '" data-act="nav" data-view="cal"' + (state.view === 'cal' ? ' aria-current="page"' : '') + '>' + ICONS.calendar + '<span>Takvim</span></button>' +
+        '<button type="button" class="icon-btn bordered topbar-icon hide-sm" data-act="open-import" title="İçe aktar" aria-label="İçe aktar">' + ICONS.upload + '</button>' +
+        '<button type="button" class="icon-btn bordered topbar-icon hide-sm" data-act="open-export" title="Dışa aktar" aria-label="Dışa aktar">' + ICONS.download + '</button>' +
+        '<button type="button" class="icon-btn bordered topbar-icon topbar-cal hide-sm' + (state.view === 'cal' ? ' on' : '') + '" data-act="nav" data-view="cal" title="Takvim" aria-label="Takvim"' + (state.view === 'cal' ? ' aria-current="page"' : '') + '>' + ICONS.calendar + '</button>' +
         '<button type="button" class="btn primary" data-act="new-case">' + ICONS.plus + '<span>Yeni dosya</span></button>' +
       '</div>' +
     '</header>';
@@ -652,6 +652,11 @@
     return Core.isHalfHoliday(iso) ? ' · Arefe günü (13:00\'ten sonra tatil)' : '';
   }
 
+  function cevapUzatmaHintSuffix(options) {
+    if (!options || options.cevapUzatma !== true) return '';
+    return ' · Cevap süresi +' + Core.normalizeCevapUzatmaGun(options.cevapUzatmaGun, true) + ' gün';
+  }
+
   function stepHint(row, j, today, options) {
     var steps = row && Array.isArray(row.adimlar) ? row.adimlar : [];
     var step = steps[j] || {};
@@ -668,9 +673,10 @@
       var next = steps[1];
       var nextWaiting = next && next.d === 'bekliyor';
       var prefix = d === 'tamam' ? 'Tamamlandı · ' : '';
-      if (nextWaiting && due0 < today) return { text: prefix + 'Cevap süresi doldu · Son gün ' + Core.formatDate(due0) + arefeHintSuffix(due0), cls: 'late' };
-      if (nextWaiting && due0 === today) return { text: prefix + 'Cevap için son gün bugün (' + Core.formatDate(due0) + ')' + arefeHintSuffix(due0), cls: 'today' };
-      return { text: prefix + 'Cevap süresi sonu ' + Core.formatDate(due0) + arefeHintSuffix(due0), cls: 'ok' };
+      var uzatma = cevapUzatmaHintSuffix(options);
+      if (nextWaiting && due0 < today) return { text: prefix + 'Cevap süresi doldu · Son gün ' + Core.formatDate(due0) + arefeHintSuffix(due0) + uzatma, cls: 'late' };
+      if (nextWaiting && due0 === today) return { text: prefix + 'Cevap için son gün bugün (' + Core.formatDate(due0) + ')' + arefeHintSuffix(due0) + uzatma, cls: 'today' };
+      return { text: prefix + 'Cevap süresi sonu ' + Core.formatDate(due0) + arefeHintSuffix(due0) + uzatma, cls: 'ok' };
     }
     if (d === 'tamam') {
       if (!Core.isValidISO(step.t)) return { text: 'Tamamlandı için tebliğ tarihi girin.', cls: '' };
@@ -734,16 +740,20 @@
   function stepEditorHtml(row, i, j, stopped, today) {
     var st = row.adimlar[j] || { t: '', d: 'bekliyor' };
     var simple = state.edit && state.edit.usul === 'basit' && j > 1;
+    var auto = Core.isKarsiAutoStep(state.edit, i, j);
     var blocked = stopped || simple;
+    var locked = blocked || auto;
     var isYok = st.d === 'yok';
     var waiting = st.d === 'bekliyor';
     var hint = stepHint(row, j, today, Core.legalOptions(state.edit));
     var dateValue = waiting ? '' : (st.t || '');
-    return '<div class="step-editor">' +
-      '<div class="step-top"><span class="step-num">' + (j + 1) + '</span><span class="step-name">' + esc(Core.STEPS[j]) + '</span></div>' +
+    return '<div class="step-editor' + (auto ? ' auto-synced' : '') + '">' +
+      '<div class="step-top"><span class="step-num">' + (j + 1) + '</span><span class="step-name">' + esc(Core.STEPS[j]) + '</span>' +
+        (auto ? '<span class="auto-sync-tag" title="Karşı dava adımı tamamlandığı için otomatik dolduruldu">Karşı davadan otomatik</span>' : '') +
+      '</div>' +
       '<div class="step-controls">' +
-        '<select data-step-status="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' durumu"' + (blocked ? ' disabled' : '') + '>' + statusOptionsHtml(st.d) + '</select>' +
-        '<input type="date" data-step-date="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' tebliğ tarihi" value="' + esc(dateValue) + '"' + (blocked || isYok || waiting ? ' disabled' : '') + '>' +
+        '<select data-step-status="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' durumu"' + (locked ? ' disabled' : '') + '>' + statusOptionsHtml(st.d) + '</select>' +
+        '<input type="date" data-step-date="' + j + '" data-row="' + i + '" aria-label="' + esc(Core.STEPS[j]) + ' tebliğ tarihi" value="' + esc(dateValue) + '"' + (locked || isYok || waiting ? ' disabled' : '') + '>' +
         '<div class="step-due' + (hint.cls ? ' ' + hint.cls : '') + '" data-due="' + i + '-' + j + '">' + esc(hint.text) + '</div>' +
       '</div>' +
     '</div>';
@@ -1057,6 +1067,13 @@
           '<div class="field f-3 check-field"><label class="check-label">' +
             '<input type="checkbox" id="f-yapildi" data-field="yapildi"' + (e.yapildi ? ' checked' : '') + '><span>Ön inceleme yapıldı</span></label></div>' +
           '<div class="field f-3 check-field"><label class="check-label">' +
+            '<input type="checkbox" id="f-cevapUzatma" data-field="cevapUzatma"' + (e.cevapUzatma ? ' checked' : '') + '><span>Cevap süresi uzatılsın</span></label></div>' +
+          (e.cevapUzatma
+            ? '<div class="field f-2"><label for="f-cevapUzatmaGun">Uzatma süresi (gün)</label>' +
+              '<input type="number" id="f-cevapUzatmaGun" data-field="cevapUzatmaGun" min="' + Core.MIN_CEVAP_UZATMA_GUN + '" max="' + Core.MAX_CEVAP_UZATMA_GUN + '" step="1" inputmode="numeric" value="' + esc(e.cevapUzatmaGun || Core.DEFAULT_CEVAP_UZATMA_GUN) + '">' +
+              '<span class="help">Varsayılan 14 gün; tüm dava satırlarına uygulanır.</span></div>'
+            : '') +
+          '<div class="field f-3 check-field"><label class="check-label">' +
             '<input type="checkbox" id="f-bekletici" data-field="bekletici"' + (e.bekletici ? ' checked' : '') + '><span>Bekletici mesele (HMK m.165)</span></label>' +
             editFlagDetailHtml('bekletici', e) + '</div>' +
           '<div class="field f-3 check-field"><label class="check-label">' +
@@ -1225,6 +1242,8 @@
       davaTuru: 'diger',
       usul: 'yazili',
       adliTatil: true,
+      cevapUzatma: false,
+      cevapUzatmaGun: 0,
       bekletici: false,
       bekleticiMahkeme: '',
       bekleticiEsas: '',
@@ -1278,6 +1297,8 @@
     var davaTuru = field('davaTuru');
     var usul = field('usul');
     var adliTatil = field('adliTatil');
+    var cevapUzatma = field('cevapUzatma');
+    var cevapUzatmaGun = field('cevapUzatmaGun');
     var yapildi = field('yapildi');
     var bekletici = field('bekletici');
     var yurtdisi = field('yurtdisi');
@@ -1294,6 +1315,12 @@
     }
     if (usul) e.usul = usul.value === 'basit' ? 'basit' : 'yazili';
     if (adliTatil) e.adliTatil = !!adliTatil.checked;
+    if (cevapUzatma) {
+      e.cevapUzatma = !!cevapUzatma.checked;
+      if (!e.cevapUzatma) e.cevapUzatmaGun = 0;
+      else if (cevapUzatmaGun) e.cevapUzatmaGun = cevapUzatmaGun.value;
+      else if (!e.cevapUzatmaGun) e.cevapUzatmaGun = Core.DEFAULT_CEVAP_UZATMA_GUN;
+    }
     if (yapildi) e.yapildi = !!yapildi.checked;
     if (bekletici) e.bekletici = !!bekletici.checked;
     if (yurtdisi) e.yurtdisi = !!yurtdisi.checked;
@@ -1409,16 +1436,17 @@
     for (var j2 = 1; j2 < Core.STEPS.length; j2 += 1) {
       var st = row.adimlar[j2];
       var blocked = stopped || (simple && j2 > 1);
+      var auto = Core.isKarsiAutoStep(e, rowIdx, j2);
       var sel = form.querySelector('[data-step-status="' + j2 + '"][data-row="' + rowIdx + '"]');
       var dt = form.querySelector('[data-step-date="' + j2 + '"][data-row="' + rowIdx + '"]');
       var hint = form.querySelector('[data-due="' + rowIdx + '-' + j2 + '"]');
       if (sel) {
         sel.value = st.d;
-        sel.disabled = blocked;
+        sel.disabled = blocked || auto;
       }
       if (dt) {
         dt.value = st.d === 'bekliyor' ? '' : (st.t || '');
-        dt.disabled = blocked || st.d === 'yok' || st.d === 'bekliyor';
+        dt.disabled = blocked || auto || st.d === 'yok' || st.d === 'bekliyor';
       }
       if (hint) {
         var h = stepHint(row, j2, today, legal);
@@ -1441,6 +1469,11 @@
 
   function refreshRowHints(rowIdx) {
     for (var j = 0; j < Core.STEPS.length; j += 1) refreshRowHint(rowIdx, j);
+  }
+
+  function refreshAllRowHints() {
+    if (!state.edit || !Array.isArray(state.edit.rows)) return;
+    for (var i = 0; i < state.edit.rows.length; i += 1) refreshRowHints(i);
   }
 
   function davaHasNames(step) {
@@ -1575,15 +1608,23 @@
   function removeEditRow(idx) {
     pullEditForm();
     if (!(idx > 0) || idx >= state.edit.rows.length) return;
+    var before = clone(state.edit);
     state.edit.rows.splice(idx, 1);
+    Core.syncKarsiToAsil(state.edit, before);
     state.editErrors = [];
     rerenderEditKeepScroll();
   }
 
   function saveCase() {
+    var before = null;
+    if (!state.isNew && state.edit && state.edit.id) {
+      var foundBefore = findCase(state.edit.id);
+      if (foundBefore) before = clone(foundBefore.item);
+    }
     var e = pullEditForm();
     if (!e) return;
     Core.applyUsulRules(e);
+    if (before) Core.syncKarsiToAsil(e, before);
     var errors = Core.validateCase(e);
     if (!errors.length) {
       var existing = findCase(e.id);
@@ -2251,7 +2292,26 @@
     }
   }
 
+  function checkDayRollover() {
+    if (!state.data) return false;
+    var today = Core.todayISO();
+    if (!lastTodayIso) {
+      lastTodayIso = today;
+      return false;
+    }
+    if (lastTodayIso === today) return false;
+    lastTodayIso = today;
+    render();
+    if (state.modal === 'edit' && state.edit) {
+      pullEditForm();
+      refreshAllRowHints();
+    }
+    checkMorningNotification();
+    return true;
+  }
+
   function periodicNotificationCheck() {
+    checkDayRollover();
     checkCriticalNotification();
     checkReminderNotifications();
   }
@@ -2762,6 +2822,11 @@
     if (state.modal === 'edit' && state.edit && t.hasAttribute && t.hasAttribute('data-dava-ad')) {
       pullEditForm();
       syncDavaNamesFromRow(Number(t.getAttribute('data-row')));
+      return;
+    }
+    if (state.modal === 'edit' && state.edit && t.getAttribute && t.getAttribute('data-field') === 'cevapUzatmaGun') {
+      pullEditForm();
+      refreshAllRowHints();
     }
   }
 
@@ -2806,6 +2871,20 @@
       handleEditFlagToggle(fieldName, !!t.checked);
       return;
     }
+    if (fieldName === 'cevapUzatma') {
+      pullEditForm();
+      if (state.edit.cevapUzatma && !state.edit.cevapUzatmaGun) {
+        state.edit.cevapUzatmaGun = Core.DEFAULT_CEVAP_UZATMA_GUN;
+      }
+      state.editErrors = [];
+      rerenderEditKeepScroll('[data-field="cevapUzatma"]');
+      return;
+    }
+    if (fieldName === 'cevapUzatmaGun') {
+      pullEditForm();
+      refreshAllRowHints();
+      return;
+    }
     if (fieldName === 'davaTuru' || fieldName === 'usul' || fieldName === 'adliTatil') {
       pullEditForm();
       if (fieldName === 'davaTuru') {
@@ -2839,16 +2918,38 @@
       return;
     }
     if (t.hasAttribute('data-step-status')) {
+      var prevStatus = clone(state.edit);
       pullEditForm();
+      var stepJ = Number(t.getAttribute('data-step-status'));
+      var statusRow = state.edit.rows[rowIdx];
+      var statusKarsi = !!(statusRow && statusRow.tur === 'Karşı dava');
+      Core.applyUsulRules(state.edit);
+      Core.syncKarsiToAsil(state.edit, prevStatus);
       applyStepsToRowDom(rowIdx);
-      if (t.getAttribute('data-step-status') === '0') {
+      if (stepJ === 0) {
         ensureDavaNamesOnRow(rowIdx);
         rerenderEditKeepScroll('[data-step-status="0"][data-row="' + rowIdx + '"]');
+        return;
+      }
+      if (statusKarsi) {
+        Core.syncKarsiToAsil(state.edit, prevStatus);
+        state.editErrors = [];
+        rerenderEditKeepScroll('[data-step-status="' + stepJ + '"][data-row="' + rowIdx + '"]');
       }
       return;
     }
     if (t.hasAttribute('data-step-date')) {
+      var prevDate = clone(state.edit);
       pullEditForm();
+      var stepJD = Number(t.getAttribute('data-step-date'));
+      var dateRow = state.edit.rows[rowIdx];
+      var dateKarsi = !!(dateRow && dateRow.tur === 'Karşı dava');
+      Core.syncKarsiToAsil(state.edit, prevDate);
+      if (dateKarsi) {
+        state.editErrors = [];
+        rerenderEditKeepScroll('[data-step-date="' + stepJD + '"][data-row="' + rowIdx + '"]');
+        return;
+      }
       refreshRowHints(rowIdx);
       return;
     }
@@ -2951,6 +3052,12 @@
         syncSidebarDom();
       }
     });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) periodicNotificationCheck();
+    });
+    global.addEventListener('focus', function () {
+      periodicNotificationCheck();
+    });
   }
 
   function init() {
@@ -2968,6 +3075,7 @@
     state.cal.year = now.getFullYear();
     state.cal.month = now.getMonth();
     state.cal.selected = '';
+    lastTodayIso = Core.todayISO();
     bindEvents();
     render();
     if (!state.storageOk) toast('Tarayıcı depolaması kullanılamıyor; değişiklikler kalıcı kaydedilemeyebilir.', 'warn');

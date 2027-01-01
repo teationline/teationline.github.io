@@ -10,6 +10,9 @@
   ];
   var SOON_DAYS = 14;
   var RESPONSE_DAYS = 14;
+  var DEFAULT_CEVAP_UZATMA_GUN = 14;
+  var MIN_CEVAP_UZATMA_GUN = 1;
+  var MAX_CEVAP_UZATMA_GUN = 30;
   var YURTDISI_REMINDER_MONTHS = 3;
   var HMK_BEKLETICI_TEXT = 'MADDE 165 – (1) Bir davada hüküm verilebilmesi, başka bir davaya, idari makamın tespitine yahut dava konusuyla ilgili bir hukuki ilişkinin mevcut olup olmadığına kısmen veya tamamen bağlı ise mahkemece o davanın sonuçlanmasına veya idari makamın kararına kadar yargılama bekletilebilir. (2) Bir davanın incelenmesi ve sonuçlandırılması başka bir davanın veya idari makamın çözümüne bağlı ise mahkeme, ilgili tarafa görevli mahkemeye veya idari makama başvurması için uygun bir süre verir. Bu süre içinde görevli mahkemeye veya idari makama başvurulmadığı takdirde, ilgili taraf bu husustaki iddiasından vazgeçmiş sayılarak esas dava hakkında karar verilir.';
   var HMK_BEKLETICI_SUMMARY = 'Bir davada hüküm verilebilmesi başka bir davaya, idari makamın tespitine veya dava konusuyla ilgili bir hukuki ilişkinin varlığına bağlıysa mahkeme yargılamayı bekletebilir. İlgili taraf verilen süre içinde görevli mahkemeye veya idari makama başvurmazsa bu husustaki iddiasından vazgeçmiş sayılır.';
@@ -285,13 +288,45 @@
     return nextBusinessDay(target);
   }
 
+  function normalizeCevapUzatmaGun(value, active) {
+    if (!active) return 0;
+    if (value === '' || value == null) return DEFAULT_CEVAP_UZATMA_GUN;
+    var n = Number(value);
+    if (!isFinite(n) || Math.floor(n) !== n ||
+        n < MIN_CEVAP_UZATMA_GUN || n > MAX_CEVAP_UZATMA_GUN) {
+      return DEFAULT_CEVAP_UZATMA_GUN;
+    }
+    return n;
+  }
+
+  function cevapUzatmaDays(options) {
+    if (!options || options.cevapUzatma !== true) return 0;
+    return normalizeCevapUzatmaGun(options.cevapUzatmaGun, true);
+  }
+
   function legalOptions(c) {
-    return { adliTatil: !c || c.adliTatil !== false };
+    var active = !!(c && c.cevapUzatma === true);
+    return {
+      adliTatil: !c || c.adliTatil !== false,
+      cevapUzatma: active,
+      cevapUzatmaGun: normalizeCevapUzatmaGun(c && c.cevapUzatmaGun, active)
+    };
   }
 
   function dueDate(step, options) {
     if (!step || !isValidISO(step.t)) return '';
     return addLegalDays(step.t, RESPONSE_DAYS, options);
+  }
+
+  function cevapDueDate(iso, options) {
+    if (!isValidISO(iso)) return '';
+    var opts = options && typeof options === 'object' ? options : {};
+    var extra = cevapUzatmaDays(opts);
+    var target = addDays(iso, RESPONSE_DAYS + extra);
+    if (opts.adliTatil === true && isAdliTatil(target)) {
+      target = target.slice(0, 4) + '-09-07';
+    }
+    return nextBusinessDay(target);
   }
 
   function isStepLate(step, todayIso, options) {
@@ -304,14 +339,19 @@
     var step = steps[index];
     if (!step || step.d === 'yok') return '';
     var opts = options && typeof options === 'object' ? options : {};
-    if (index === 0 || step.d === 'tamam') {
+    if (index === 0) {
+      return isValidISO(step.t) ? cevapDueDate(step.t, opts) : '';
+    }
+    if (step.d === 'tamam') {
       return isValidISO(step.t) ? addLegalDays(step.t, RESPONSE_DAYS, opts) : '';
     }
     var prev = steps[index - 1];
     if (prev && prev.d !== 'yok' && isValidISO(prev.t)) {
-      return addLegalDays(prev.t, RESPONSE_DAYS, opts);
+      return index === 1 ? cevapDueDate(prev.t, opts) : addLegalDays(prev.t, RESPONSE_DAYS, opts);
     }
-    if (isValidISO(step.t)) return addLegalDays(step.t, RESPONSE_DAYS, opts);
+    if (isValidISO(step.t)) {
+      return index === 1 ? cevapDueDate(step.t, opts) : addLegalDays(step.t, RESPONSE_DAYS, opts);
+    }
     return '';
   }
 
@@ -636,6 +676,7 @@
     var esas = asInt(c.esas);
     var bekletici = !!c.bekletici;
     var yurtdisi = !!c.yurtdisi;
+    var cevapUzatma = c.cevapUzatma === true;
     var out = {
       id: cleanId(c.id) || cleanId(fallbackId) || newId('c'),
       yil: yil,
@@ -646,6 +687,8 @@
       davaTuru: normalizeDavaTuru(c.davaTuru),
       usul: c.usul === 'basit' || c.usul === 'yazili' ? c.usul : undefined,
       adliTatil: typeof c.adliTatil === 'boolean' ? c.adliTatil : undefined,
+      cevapUzatma: cevapUzatma,
+      cevapUzatmaGun: normalizeCevapUzatmaGun(c.cevapUzatmaGun, cevapUzatma),
       onInc: onInc,
       yapildi: !!c.yapildi && !!onInc,
       bekletici: bekletici,
@@ -660,7 +703,9 @@
       notlar: normalizeNotes(c.notlar),
       rows: normalizedRows
     };
-    return applyUsulRules(out);
+    applyUsulRules(out);
+    syncKarsiToAsil(out);
+    return out;
   }
 
   function normalizeCases(list, prefix) {
@@ -902,6 +947,91 @@
     return c;
   }
 
+  function findRowIndexByType(rows, tur) {
+    if (!Array.isArray(rows)) return -1;
+    for (var i = 0; i < rows.length; i += 1) {
+      if (rows[i] && rows[i].tur === tur) return i;
+    }
+    return -1;
+  }
+
+  function previousRowsOf(previous) {
+    if (Array.isArray(previous)) return previous;
+    if (previous && Array.isArray(previous.rows)) return previous.rows;
+    return [];
+  }
+
+  function previousKarsiRow(prevRows, currentIndex) {
+    if (!Array.isArray(prevRows) || !prevRows.length) return null;
+    if (currentIndex > -1 && prevRows[currentIndex] && prevRows[currentIndex].tur === 'Karşı dava') {
+      return prevRows[currentIndex];
+    }
+    var idx = findRowIndexByType(prevRows, 'Karşı dava');
+    return idx > -1 ? prevRows[idx] : null;
+  }
+
+  function karsiAutoTargetIndex(c, targetRow, targetIndex) {
+    if (!targetRow || targetIndex < 1 || targetIndex > 3) return false;
+    if (c && c.usul === 'basit' && targetIndex > 1) return false;
+    var steps = Array.isArray(targetRow.adimlar) ? targetRow.adimlar : [];
+    if (!steps[targetIndex] || steps[targetIndex].d === 'yok') return false;
+    for (var k = 0; k < targetIndex; k += 1) {
+      if (!steps[k] || steps[k].d === 'yok') return false;
+    }
+    return true;
+  }
+
+  function syncKarsiToAsil(c, previous) {
+    if (!c || !Array.isArray(c.rows)) return c;
+    var targetIdx = findRowIndexByType(c.rows, 'Asıl dava');
+    if (targetIdx < 0) return c;
+    var targetRow = c.rows[targetIdx];
+    if (!targetRow || !Array.isArray(targetRow.adimlar)) return c;
+    var karsiIdx = findRowIndexByType(c.rows, 'Karşı dava');
+    var curRow = karsiIdx > -1 ? c.rows[karsiIdx] : null;
+    var curSteps = curRow && Array.isArray(curRow.adimlar) ? curRow.adimlar : [];
+    var prevRows = previousRowsOf(previous);
+    var prevRow = previousKarsiRow(prevRows, karsiIdx);
+    var prevSteps = prevRow && Array.isArray(prevRow.adimlar) ? prevRow.adimlar : [];
+    for (var j = 0; j < 3; j += 1) {
+      var targetIndex = j + 1;
+      if (!karsiAutoTargetIndex(c, targetRow, targetIndex)) continue;
+      var target = targetRow.adimlar[targetIndex];
+      var prevStep = prevSteps[j];
+      var prevT = prevStep && prevStep.d === 'tamam' && isValidISO(prevStep.t) ? prevStep.t : '';
+      var curStep = curSteps[j];
+      var curT = curStep && curStep.d === 'tamam' && isValidISO(curStep.t) ? curStep.t : '';
+      var autoOwned = !!(prevT && target.d === 'tamam' && target.t === prevT);
+      if (curT) {
+        if (target.d === 'bekliyor' || autoOwned) {
+          target.d = 'tamam';
+          target.t = curT;
+        }
+      } else if (autoOwned) {
+        target.d = 'bekliyor';
+        target.t = '';
+      }
+    }
+    return c;
+  }
+
+  function isKarsiAutoStep(c, rowIndex, stepIndex) {
+    if (!c || !Array.isArray(c.rows) || stepIndex < 1 || stepIndex > 3) return false;
+    var targetIdx = findRowIndexByType(c.rows, 'Asıl dava');
+    if (targetIdx < 0 || rowIndex !== targetIdx) return false;
+    var targetRow = c.rows[targetIdx];
+    var karsiIdx = findRowIndexByType(c.rows, 'Karşı dava');
+    if (karsiIdx < 0 || karsiIdx === targetIdx) return false;
+    var sourceRow = c.rows[karsiIdx];
+    var sourceSteps = sourceRow && Array.isArray(sourceRow.adimlar) ? sourceRow.adimlar : [];
+    var source = sourceSteps[stepIndex - 1];
+    if (!source || source.d !== 'tamam' || !isValidISO(source.t)) return false;
+    if (!karsiAutoTargetIndex(c, targetRow, stepIndex)) return false;
+    var targetSteps = targetRow.adimlar;
+    var target = targetSteps && targetSteps[stepIndex];
+    return !!(target && target.d === 'tamam' && target.t === source.t);
+  }
+
   function searchText(c) {
     if (!c) return '';
     var parts = [
@@ -1008,6 +1138,15 @@
     if (c.davaTuru != null && !hasOwn(DAVA_TURLERI, String(c.davaTuru))) errors.push('Dava türü geçersiz.');
     if (c.usul != null && c.usul !== 'yazili' && c.usul !== 'basit') errors.push('Yargılama usulü geçersiz.');
     if (c.adliTatil != null && typeof c.adliTatil !== 'boolean') errors.push('Adli tatil alanı geçersiz.');
+    if (c.cevapUzatma != null && typeof c.cevapUzatma !== 'boolean') errors.push('Cevap süresi uzatma alanı geçersiz.');
+    if (c.cevapUzatma === true && c.cevapUzatmaGun != null && c.cevapUzatmaGun !== '') {
+      var uzatmaGun = Number(c.cevapUzatmaGun);
+      if (typeof c.cevapUzatmaGun === 'boolean' || !isFinite(uzatmaGun) ||
+          Math.floor(uzatmaGun) !== uzatmaGun ||
+          uzatmaGun < MIN_CEVAP_UZATMA_GUN || uzatmaGun > MAX_CEVAP_UZATMA_GUN) {
+        errors.push('Cevap süresi uzatma günü ' + MIN_CEVAP_UZATMA_GUN + '–' + MAX_CEVAP_UZATMA_GUN + ' arasında tam sayı olmalı.');
+      }
+    }
     if (c.notlar != null && !Array.isArray(c.notlar)) {
       errors.push('Notlar alanı geçersiz.');
     } else {
@@ -1138,6 +1277,9 @@
     STEP_DEFS: STEP_DEFS,
     SOON_DAYS: SOON_DAYS,
     RESPONSE_DAYS: RESPONSE_DAYS,
+    DEFAULT_CEVAP_UZATMA_GUN: DEFAULT_CEVAP_UZATMA_GUN,
+    MIN_CEVAP_UZATMA_GUN: MIN_CEVAP_UZATMA_GUN,
+    MAX_CEVAP_UZATMA_GUN: MAX_CEVAP_UZATMA_GUN,
     YURTDISI_REMINDER_MONTHS: YURTDISI_REMINDER_MONTHS,
     HMK_BEKLETICI_TEXT: HMK_BEKLETICI_TEXT,
     HMK_BEKLETICI_SUMMARY: HMK_BEKLETICI_SUMMARY,
@@ -1169,8 +1311,10 @@
     isHalfHoliday: isHalfHoliday,
     nextBusinessDay: nextBusinessDay,
     addLegalDays: addLegalDays,
+    normalizeCevapUzatmaGun: normalizeCevapUzatmaGun,
     legalOptions: legalOptions,
     dueDate: dueDate,
+    cevapDueDate: cevapDueDate,
     isStepLate: isStepLate,
     stepDueDate: stepDueDate,
     isRowStepLate: isRowStepLate,
@@ -1204,6 +1348,8 @@
     normalizeDavaTuru: normalizeDavaTuru,
     davaTuruInfo: davaTuruInfo,
     applyUsulRules: applyUsulRules,
+    syncKarsiToAsil: syncKarsiToAsil,
+    isKarsiAutoStep: isKarsiAutoStep,
     searchText: searchText,
     filterCases: filterCases,
     partyRoles: partyRoles,

@@ -79,6 +79,8 @@ function makeCase(id, esas, opts) {
     davaTuru: o.davaTuru,
     usul: o.usul,
     adliTatil: o.adliTatil,
+    cevapUzatma: o.cevapUzatma,
+    cevapUzatmaGun: o.cevapUzatmaGun,
     rows: rows
   });
 }
@@ -113,7 +115,7 @@ test('mock veri: 100 dosya ve beklenen durum dağılımı', () => {
   const counts = Core.caseCounts(cases, TODAY);
   assert.deepStrictEqual(
     { all: counts.all, devam: counts.devam, uyari: counts.uyari, yaklasan: counts.yaklasan, planlandi: counts.planlandi, gecmis: counts.gecmis, yapildi: counts.yapildi },
-    { all: 100, devam: 8, uyari: 8, yaklasan: 4, planlandi: 1, gecmis: 1, yapildi: 78 }
+    { all: 100, devam: 6, uyari: 10, yaklasan: 4, planlandi: 1, gecmis: 1, yapildi: 78 }
   );
   cases.forEach((c) => assert.deepStrictEqual(Core.validateCase(c), [], c.yil + '/' + c.esas));
 });
@@ -155,7 +157,9 @@ test('şablon CSV: ayrıştırma ve içe aktarma', () => {
   assert.strictEqual(c302.yurtdisiSonSoru, '');
 
   const Y = TODAY.slice(0, 4);
-  Import.templateRows(TODAY).forEach((r) => assert.strictEqual(r.length, 38));
+  Import.templateRows(TODAY).forEach((r) => assert.strictEqual(r.length, 40));
+  assert.strictEqual(Import.EXPORT_HEADERS[38], 'Cevap Uzatma');
+  assert.strictEqual(Import.EXPORT_HEADERS[39], 'Cevap Uzatma Gün');
   assert.deepStrictEqual(c301.rows[0].adimlar, [
     { t: Y + '-10-01', d: 'tamam', davaci: Y + '-10-01', davalilar: [{ ad: 'ABC İnşaat Ltd. Şti.', t: Y + '-10-01' }] },
     { t: Y + '-10-05', d: 'tamam' },
@@ -247,8 +251,8 @@ test('XLSX yazma/okuma hattı ve ayrıştırma', () => {
   assert.ok(XLSX && XLSX.utils && XLSX.write && XLSX.read, 'XLSX kütüphanesi yüklenemedi');
   const cases = Mock.generate(TODAY);
   const rows = Import.casesToRows(cases);
-  assert.strictEqual(rows[0].length, 38);
-  assert.strictEqual(Import.EXPORT_HEADERS.length, 38);
+  assert.strictEqual(rows[0].length, 40);
+  assert.strictEqual(Import.EXPORT_HEADERS.length, 40);
   assert.ok(!Import.EXPORT_HEADERS.includes('Notlar'));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Dosyalar');
@@ -315,7 +319,7 @@ test('bekletici mesele ve yurtdışı tebligat: kurallar, filtre ve aktarım', (
   assert.ok(html.includes('case-tag yurtdisi'));
 
   const rows = Import.casesToRows(list);
-  rows.forEach((r) => assert.strictEqual(r.length, 38));
+  rows.forEach((r) => assert.strictEqual(r.length, 40));
   const parsed = Import.parseTable(Import.parseDelimited(Import.casesToCSV(list)));
   assert.deepStrictEqual(parsed.errors, []);
   const imported = Import.entriesToImport(parsed.entries, [], { updateExisting: true });
@@ -350,7 +354,7 @@ test('bekletici mesele ve yurtdışı tebligat: kurallar, filtre ve aktarım', (
   assert.strictEqual(kept.bekleticiMahkeme, b1.bekleticiMahkeme);
   assert.deepStrictEqual(kept.rows[0].adimlar, oldEntry.steps);
 
-  const old26Headers = oldHeaders.concat(Import.EXPORT_HEADERS.slice(29));
+  const old26Headers = oldHeaders.concat(Import.EXPORT_HEADERS.slice(29, 38));
   assert.strictEqual(old26Headers.length, 26);
   const old26Row = oldRow.concat(['evet', 'Ankara 2. Asliye Hukuk Mahkemesi', '2026/88', '20.05.2026', 'hayır', '', '', '', '']);
   assert.strictEqual(old26Row.length, 26);
@@ -362,6 +366,175 @@ test('bekletici mesele ve yurtdışı tebligat: kurallar, filtre ve aktarım', (
   assert.strictEqual(old26Parsed.entries[0].bekleticiMahkeme, 'Ankara 2. Asliye Hukuk Mahkemesi');
   assert.strictEqual(old26Parsed.entries[0].bekleticiSonSoru, '2026-05-20');
   assert.deepStrictEqual(old26Parsed.entries[0].steps, oldEntry.steps);
+
+  const old38Headers = Import.EXPORT_HEADERS.slice(0, 38);
+  const old38Row = Import.casesToRows([makeCase('old38', 502)])[1].slice(0, 38);
+  const old38Parsed = Import.parseTable([old38Headers, old38Row]);
+  assert.strictEqual(old38Parsed.entries[0].valid, true);
+  assert.strictEqual(old38Parsed.entries[0].cevapUzatma, undefined);
+  assert.strictEqual(old38Parsed.entries[0].cevapUzatmaGun, undefined);
+});
+
+test('cevap süresi uzatma: normalize, doğrulama, süre hesabı ve kapsam', () => {
+  assert.strictEqual(Core.DEFAULT_CEVAP_UZATMA_GUN, 14);
+  assert.strictEqual(Core.MIN_CEVAP_UZATMA_GUN, 1);
+  assert.strictEqual(Core.MAX_CEVAP_UZATMA_GUN, 30);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun('', true), 14);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun(0, true), 14);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun(30, true), 30);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun(31, true), 14);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun('abc', true), 14);
+  assert.strictEqual(Core.normalizeCevapUzatmaGun(15, false), 0);
+
+  const steps = Core.blankSteps();
+  steps[0] = { t: '2026-08-10', d: 'tamam', davaci: '2026-08-10', davalilar: [] };
+  steps[1] = { t: '', d: 'bekliyor' };
+  steps[2] = { t: '', d: 'bekliyor' };
+  steps[3] = { t: '', d: 'bekliyor' };
+  const active = makeCase('uz1', 701, { steps, cevapUzatma: true, cevapUzatmaGun: 14 });
+  assert.strictEqual(active.cevapUzatma, true);
+  assert.strictEqual(active.cevapUzatmaGun, 14);
+  assert.deepStrictEqual(Core.legalOptions(active), { adliTatil: true, cevapUzatma: true, cevapUzatmaGun: 14 });
+  assert.strictEqual(Core.stepDueDate(active.rows[0], 0, Core.legalOptions(active)), '2026-09-07');
+  assert.strictEqual(Core.stepDueDate(active.rows[0], 1, Core.legalOptions(active)), '2026-09-07');
+  assert.strictEqual(Core.dueDate(active.rows[0].adimlar[0], Core.legalOptions(active)), '2026-09-07');
+  assert.strictEqual(Core.dueDate({ t: '2026-10-01', d: 'bekliyor' }, { adliTatil: true }), '2026-10-15');
+
+  const inactive = makeCase('uz2', 702, { steps, cevapUzatma: false, cevapUzatmaGun: 20 });
+  assert.strictEqual(inactive.cevapUzatma, false);
+  assert.strictEqual(inactive.cevapUzatmaGun, 0);
+  assert.strictEqual(Core.cevapDueDate('2026-10-01', Core.legalOptions(inactive)), '2026-10-15');
+  assert.strictEqual(Core.cevapDueDate('2026-10-01', { adliTatil: true, cevapUzatma: true, cevapUzatmaGun: 10 }), '2026-10-26');
+
+  const octSteps = Core.blankSteps();
+  octSteps[0] = { t: '2026-10-01', d: 'tamam', davaci: '', davalilar: [] };
+  octSteps[1] = { t: '', d: 'bekliyor' };
+  octSteps[2] = { t: '2026-10-26', d: 'tamam' };
+  octSteps[3] = { t: '', d: 'bekliyor' };
+  const octActive = makeCase('uz5', 708, { steps: octSteps, cevapUzatma: true, cevapUzatmaGun: 10 });
+  const octOpts = Core.legalOptions(octActive);
+  assert.strictEqual(Core.stepDueDate(octActive.rows[0], 0, octOpts), '2026-10-26');
+  assert.strictEqual(Core.stepDueDate(octActive.rows[0], 1, octOpts), '2026-10-26');
+  assert.strictEqual(Core.stepDueDate(octActive.rows[0], 3, octOpts), Core.addLegalDays('2026-10-26', 14, octOpts));
+
+  const dirty = JSON.parse(JSON.stringify(active));
+  dirty.cevapUzatmaGun = 31;
+  assert.ok(Core.validateCase(dirty).some((m) => m.includes('1–30 arasında tam sayı')));
+  dirty.cevapUzatmaGun = 0;
+  assert.ok(Core.validateCase(dirty).some((m) => m.includes('1–30 arasında tam sayı')));
+  dirty.cevapUzatmaGun = '';
+  assert.deepStrictEqual(Core.validateCase(dirty), []);
+  dirty.cevapUzatma = 'evet';
+  assert.ok(Core.validateCase(dirty).some((m) => m.includes('uzatma alanı geçersiz')));
+});
+
+test('Cevap uzatma aktarımı: 40 sütun, eski format ve güncelleme', () => {
+  const c = makeCase('uz3', 703, { cevapUzatma: true, cevapUzatmaGun: 9 });
+  const rows = Import.casesToRows([c]);
+  rows.forEach((r) => assert.strictEqual(r.length, 40));
+  assert.strictEqual(rows[1][38], 'evet');
+  assert.strictEqual(rows[1][39], '9');
+  const parsed = Import.parseTable(rows);
+  assert.strictEqual(parsed.entries[0].valid, true);
+  assert.strictEqual(parsed.entries[0].cevapUzatma, true);
+  assert.strictEqual(parsed.entries[0].cevapUzatmaGun, 9);
+  const imported = Import.entriesToImport(parsed.entries, [], { updateExisting: true });
+  assert.strictEqual(imported.cases[0].cevapUzatma, true);
+  assert.strictEqual(imported.cases[0].cevapUzatmaGun, 9);
+
+  const oldRows = rows.map((r) => r.slice(0, 38));
+  const oldParsed = Import.parseTable(oldRows);
+  assert.strictEqual(oldParsed.entries[0].valid, true);
+  const preserved = Import.entriesToImport(oldParsed.entries, [c], { updateExisting: true });
+  assert.strictEqual(preserved.cases[0].cevapUzatma, true);
+  assert.strictEqual(preserved.cases[0].cevapUzatmaGun, 9);
+
+  const alias = Import.parseTable([
+    ['Yıl', 'Esas No', 'Davacı', 'Davalı', 'Cevap Süresi Uzatma', 'Ek Gün'],
+    ['2026', '704', 'A', 'B', 'evet', '']
+  ]);
+  assert.strictEqual(alias.entries[0].valid, true);
+  assert.strictEqual(alias.entries[0].cevapUzatma, true);
+  assert.strictEqual(alias.entries[0].cevapUzatmaGun, 14);
+
+  const badRows = [Import.EXPORT_HEADERS.slice(), rows[1].slice()];
+  badRows[1][39] = '31';
+  const bad = Import.parseTable(badRows);
+  assert.ok(bad.entries[0].errors.some((m) => m.includes('1–30 arasında tam sayı')));
+  assert.strictEqual(bad.entries[0].valid, false);
+
+  const dayOnly = Import.parseTable([
+    Import.EXPORT_HEADERS.slice(),
+    (() => { const r = Import.casesToRows([makeCase('uz4', 705)])[1].slice(); r[38] = ''; r[39] = '7'; return r; })()
+  ]);
+  assert.strictEqual(dayOnly.entries[0].valid, true);
+  assert.strictEqual(dayOnly.entries[0].cevapUzatma, true);
+  assert.strictEqual(dayOnly.entries[0].cevapUzatmaGun, 7);
+});
+
+test('Karşı davadan asıl davaya otomatik adım senkronu', () => {
+  const mkSteps = (dates) => dates.map((t) => (t ? { t, d: 'tamam' } : { t: '', d: 'bekliyor' }));
+  const raw = {
+    id: 'sync1', yil: 2026, esas: 710, davaci: 'A', davali: 'B',
+    rows: [
+      { tur: 'Asıl dava', ad: '', davaci: '', davali: '', adimlar: mkSteps(['2026-05-01', '', '', '']) },
+      { tur: 'Karşı dava', ad: '', davaci: '', davali: '', adimlar: mkSteps(['2026-06-10', '2026-07-01', '2026-07-20', '']) }
+    ]
+  };
+  const synced = Core.normalizeCase(raw);
+  const target = synced.rows[0].adimlar;
+  assert.strictEqual(target[1].d, 'tamam');
+  assert.strictEqual(target[1].t, '2026-06-10');
+  assert.strictEqual(target[2].d, 'tamam');
+  assert.strictEqual(target[2].t, '2026-07-01');
+  assert.strictEqual(target[3].d, 'tamam');
+  assert.strictEqual(target[3].t, '2026-07-20');
+  assert.strictEqual(Core.isKarsiAutoStep(synced, 0, 1), true);
+  assert.strictEqual(Core.isKarsiAutoStep(synced, 0, 2), true);
+  assert.strictEqual(Core.isKarsiAutoStep(synced, 0, 3), true);
+
+  const before = JSON.parse(JSON.stringify(synced));
+  synced.rows[1].adimlar[0] = { t: '2026-06-11', d: 'tamam' };
+  Core.syncKarsiToAsil(synced, before);
+  assert.strictEqual(synced.rows[0].adimlar[1].t, '2026-06-11');
+  assert.strictEqual(synced.rows[0].adimlar[2].t, '2026-07-01');
+
+  const beforeClear = JSON.parse(JSON.stringify(synced));
+  synced.rows[1].adimlar[0] = { t: '', d: 'bekliyor' };
+  Core.syncKarsiToAsil(synced, beforeClear);
+  assert.strictEqual(synced.rows[0].adimlar[1].d, 'bekliyor');
+  assert.strictEqual(synced.rows[0].adimlar[1].t, '');
+  assert.strictEqual(synced.rows[0].adimlar[2].t, '2026-07-01');
+
+  const manualRaw = JSON.parse(JSON.stringify(raw));
+  manualRaw.rows[1].adimlar[0] = { t: '2026-06-10', d: 'tamam' };
+  manualRaw.rows[0].adimlar[1] = { t: '2026-06-05', d: 'tamam' };
+  const manual = Core.normalizeCase(manualRaw);
+  assert.strictEqual(manual.rows[0].adimlar[1].t, '2026-06-05');
+  assert.strictEqual(Core.isKarsiAutoStep(manual, 0, 1), false);
+});
+
+test('UI uzatma etiketi ve tamamlanan takvim günü', () => {
+  const steps = Core.blankSteps();
+  steps[0] = { t: '2026-08-10', d: 'tamam', davaci: '2026-08-10', davalilar: [{ ad: 'D', t: '2026-08-10' }] };
+  steps[1] = { t: '', d: 'bekliyor' };
+  steps[2] = { t: '', d: 'yok' };
+  steps[3] = { t: '', d: 'yok' };
+  const uzCase = makeCase('uzui', 706, { steps, cevapUzatma: true, cevapUzatmaGun: 9 });
+  const table = UI.renderTable([uzCase], TODAY);
+  assert.ok(table.includes('uzatma-tag'));
+  assert.ok(table.includes('Cevap süresi +9 gün'));
+
+  const done = makeCase('doneui', 707, { onInc: '2026-06-15', yapildi: true });
+  const cal = UI.renderCalendar([done], { today: '2026-06-15', year: 2026, month: 5, selected: '2026-06-15' });
+  assert.ok(cal.includes('cal-day'));
+  assert.ok(cal.includes('is-done'));
+  assert.ok(cal.includes('tümü yapıldı'));
+  assert.ok(cal.includes('cal-item-done-tag'));
+  assert.ok(cal.includes('1 yapıldı'));
+  const legend = UI.renderLegend();
+  assert.ok(legend.includes('<details class="lg-details">'));
+  assert.ok(legend.includes('lg-dot'));
 });
 
 test('UI yardımcıları: tablo, takvim, açıklama', () => {
@@ -459,7 +632,7 @@ test('HMK süre motoru: adli tatil, arefe ve basit usul', () => {
   assert.ok(!noAdliHtml.includes('07.09.2026'));
 });
 
-test('Dava dilekçesi, çoklu davalı, notlar ve 38 sütun aktarımı', () => {
+test('Dava dilekçesi, çoklu davalı, notlar ve 40 sütun aktarımı', () => {
   const steps = Core.blankSteps();
   steps[0] = {
     d: 'tamam',
@@ -540,7 +713,7 @@ test('Dava dilekçesi, çoklu davalı, notlar ve 38 sütun aktarımı', () => {
 
   const rows = Import.casesToRows([norm]);
   assert.deepStrictEqual(rows[0], Import.EXPORT_HEADERS);
-  rows.forEach((r) => assert.strictEqual(r.length, 38));
+  rows.forEach((r) => assert.strictEqual(r.length, 40));
   const r0 = rows[1];
   assert.strictEqual(r0[5], 'tamam');
   assert.strictEqual(r0[6], '01.06.2026');
@@ -573,7 +746,7 @@ test('Dava dilekçesi, çoklu davalı, notlar ve 38 sütun aktarımı', () => {
   assert.strictEqual(backup.cases.length, 1);
   assert.deepStrictEqual(backup.cases[0].notlar, norm.notlar);
 
-  const base = new Array(38).fill('');
+  const base = new Array(40).fill('');
   const put = (row, name, value) => {
     const idx = Import.EXPORT_HEADERS.indexOf(name);
     assert.ok(idx > -1, name + ' başlığı yok');
